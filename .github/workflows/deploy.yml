@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: 22
       - name: Hämta tablå
-        run: node scripts/fetch-epg.mjs
+        run: node scripts/fetch-epg.mjs && ls -la data && gzip -c data/epg.json | wc -c
       - name: Bygg sidan
         run: |
           mkdir -p _site

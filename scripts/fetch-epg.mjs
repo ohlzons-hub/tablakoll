@@ -72,3 +72,4 @@ await writeFile(
   JSON.stringify({ updated: Math.floor(Date.now() / 1000), source: 'allente.se', channels: list })
 );
 console.log(`Sparade ${list.length} kanaler, ${seen.size} program.`);
+console.log('Kanaler: ' + list.map((c) => `${c.id}=${c.name}`).join(' | '));
