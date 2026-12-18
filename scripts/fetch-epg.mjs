@@ -1,6 +1,6 @@
 // Hämtar TV-tablån för de kommande dagarna och skriver data/epg.json.
 // Körs av GitHub Actions (se .github/workflows/deploy.yml) eller lokalt: node scripts/fetch-epg.mjs
-import { writeFile, mkdir } from 'node:fs/promises';
+import { writeFile, mkdir, rm } from 'node:fs/promises';
 
 const DAYS_BACK = 1;
 const DAYS_AHEAD = 6;
@@ -10,7 +10,10 @@ const stockholmDate = (d) =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' }).format(d);
 
 const cleanName = (n = '') =>
-  n.replace(/\s*\((S|N|D|F)\)\s*$/i, '').replace(/\s+HD$/i, '').trim();
+  n.replace(/\s*\([A-Z/]+\)\s*$/, '').replace(/\s+HD$/i, '').trim();
+
+// Specialversioner (regionala SVT1, tillgänglighet och testkanaler) hoppas över.
+const SKIP = /uppläst|hörselsk|syntolk|test|^SVT1 (?!$)/i;
 
 async function fetchDay(date) {
   const res = await fetch(SOURCE + date, {
@@ -29,6 +32,7 @@ for (let i = -DAYS_BACK; i <= DAYS_AHEAD; i++) {
   try {
     const json = await fetchDay(date);
     for (const ch of json.channels ?? []) {
+      if (SKIP.test(cleanName(ch.name))) continue;
       if (!channels.has(ch.id)) {
         channels.set(ch.id, { id: String(ch.id), name: cleanName(ch.name), programs: [] });
       }
@@ -66,10 +70,26 @@ const list = [...channels.values()]
   .filter((c) => c.programs.length)
   .map((c) => ({ ...c, programs: c.programs.sort((a, b) => a.s - b.s) }));
 
+// En fil per dag (efter programmets starttid i svensk tid) och ett index.
+await rm('data', { recursive: true, force: true });
 await mkdir('data', { recursive: true });
+const days = {};
+for (const c of list) {
+  for (const p of c.programs) {
+    const key = stockholmDate(new Date(p.s * 1000));
+    ((days[key] ??= {})[c.id] ??= []).push(p);
+  }
+}
+const keys = Object.keys(days).sort();
+for (const k of keys) await writeFile(`data/day-${k}.json`, JSON.stringify(days[k]));
 await writeFile(
-  'data/epg.json',
-  JSON.stringify({ updated: Math.floor(Date.now() / 1000), source: 'allente.se', channels: list })
+  'data/index.json',
+  JSON.stringify({
+    updated: Math.floor(Date.now() / 1000),
+    source: 'allente.se',
+    days: keys,
+    channels: list.map(({ id, name }) => ({ id, name })),
+  })
 );
-console.log(`Sparade ${list.length} kanaler, ${seen.size} program.`);
+console.log(`Sparade ${list.length} kanaler, ${seen.size} program, ${keys.length} dagar.`);
 console.log('Kanaler: ' + list.map((c) => `${c.id}=${c.name}`).join(' | '));

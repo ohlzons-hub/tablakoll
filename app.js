@@ -2,7 +2,9 @@
 'use strict';
 
 const TZ = 'Europe/Stockholm';
-const DATA_URL = 'data/epg.json';
+const DATA = 'data/';
+// Kanaler som visas när man väljer "Populära" (Allentes id).
+const POPULAR = ['20001','20002','20003','20004','20005','20064','20007','20008','20009','20060','20011','20012','20010','20013','20114','20023','20017','20022'];
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -45,6 +47,8 @@ const state = {
   view: 'nu',
   favs: new Set(store.get('favs', [])),
   onlyFav: store.get('onlyFav', false),
+  allCh: store.get('allCh', false),
+  loaded: new Set(),
   genre: null,
   q: '',
   day: null,
@@ -60,7 +64,11 @@ const progMatchesGenre = (p, g) => {
 };
 const channels = () => {
   let list = state.data?.channels || [];
-  if (state.onlyFav && state.favs.size) list = list.filter((c) => state.favs.has(c.id));
+  if (state.onlyFav) return list.filter((c) => state.favs.has(c.id));
+  if (!state.allCh) {
+    const pop = list.filter((c) => POPULAR.includes(c.id) || state.favs.has(c.id));
+    if (pop.length) list = pop;
+  }
   return list;
 };
 const findCurrent = (ch, t) => {
@@ -105,10 +113,8 @@ function renderNow() {
 }
 
 function availableDays() {
-  const keys = new Set();
-  for (const ch of state.data.channels) for (const p of ch.programs) keys.add(dayKey(p.s));
   const today = dayKey(nowSec());
-  return [...keys].filter((k) => k >= today).sort().slice(0, 8);
+  return state.data.days.filter((k) => k >= today).slice(0, 8);
 }
 
 function renderTabla() {
@@ -119,6 +125,7 @@ function renderTabla() {
   const days = availableDays();
   const today = dayKey(nowSec());
   if (!state.day || !days.includes(state.day)) state.day = today;
+  if (!state.loaded.has(state.day)) { ensureDays([state.day]); return '<h2>Tablå</h2><p class="status">Hämtar tablån …</p>'; }
   const t = nowSec();
   const progs = ch.programs.filter((p) => dayKey(p.s) === state.day && progMatchesGenre(p, state.genre));
   const dayBtns = days.map((k, n) => {
@@ -162,6 +169,8 @@ function renderTonight() {
 }
 
 function renderSearch() {
+  const missing = state.data.days.filter((k) => k >= dayKey(nowSec()) && !state.loaded.has(k));
+  if (missing.length) { ensureDays(missing); return '<h2>Sökresultat</h2><p class="status">Söker i hela veckans tablå …</p>'; }
   const q = state.q.toLowerCase();
   const t = nowSec();
   const hits = [];
@@ -185,6 +194,7 @@ const emptyMsg = () => `<p class="status">${state.onlyFav && !state.favs.size ? 
 
 function renderFilters() {
   $('#filters').innerHTML =
+    `<button class="chip" data-filter="all" aria-pressed="${state.allCh && !state.onlyFav}">Alla kanaler</button>` +
     `<button class="chip" data-filter="fav" aria-pressed="${state.onlyFav}">★ Favoriter</button>` +
     GENRES.map((g) => `<button class="chip" data-genre="${g.id}" aria-pressed="${state.genre === g.id}">${g.label}</button>`).join('');
 }
@@ -235,7 +245,12 @@ document.addEventListener('click', (e) => {
   const chb = e.target.closest('[data-ch]');
   if (chb) { setChannel(chb.dataset.ch); return; }
   const f = e.target.closest('[data-filter]');
-  if (f) { state.onlyFav = !state.onlyFav; store.set('onlyFav', state.onlyFav); return render(); }
+  if (f) {
+    if (f.dataset.filter === 'fav') state.onlyFav = !state.onlyFav;
+    else { state.allCh = !state.allCh; state.onlyFav = false; }
+    store.set('onlyFav', state.onlyFav); store.set('allCh', state.allCh);
+    return render();
+  }
   const g = e.target.closest('[data-genre]');
   if (g) { state.genre = state.genre === g.dataset.genre ? null : g.dataset.genre; return render(); }
 });
@@ -276,15 +291,46 @@ function route() {
 addEventListener('hashchange', route);
 
 // ---------- Data ----------
+// index.json listar kanaler och dagar, varje dag ligger i en egen fil som hämtas vid behov.
+const pending = new Map();
+async function fetchJson(path) {
+  const res = await fetch(DATA + path, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(path + ': HTTP ' + res.status);
+  return res.json();
+}
+function mergeDay(key, day) {
+  for (const ch of state.data.channels) {
+    const add = day[ch.id];
+    if (!add) continue;
+    ch.programs = ch.programs.filter((p) => dayKey(p.s) !== key).concat(add).sort((a, b) => a.s - b.s);
+  }
+  state.loaded.add(key);
+}
+function ensureDays(keys) {
+  const todo = keys.filter((k) => state.data.days.includes(k) && !state.loaded.has(k));
+  if (!todo.length) return Promise.resolve();
+  const jobs = todo.map((k) => {
+    if (!pending.has(k)) pending.set(k, fetchJson(`day-${k}.json`).then((d) => mergeDay(k, d), () => state.loaded.add(k)).finally(() => pending.delete(k)));
+    return pending.get(k);
+  });
+  return Promise.allSettled(jobs).then(() => render({ keepScroll: true }));
+}
+function baseDays() {
+  const t = nowSec();
+  return [dayKey(t - 86400), dayKey(t), dayKey(t + 86400)];
+}
+
 async function load(first) {
   try {
-    const res = await fetch(DATA_URL, { cache: 'no-cache' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    if (!data.channels?.length) throw new Error('Tom tablå');
-    state.data = data;
+    const idx = await fetchJson('index.json');
+    if (!idx.channels?.length) throw new Error('Tom tablå');
+    const old = state.data;
+    state.data = { ...idx, channels: idx.channels.map((c) => ({ ...c, programs: [] })) };
+    state.loaded = new Set();
+    await ensureDays(baseDays());
+    if (old && !state.loaded.size) throw new Error('Kunde inte ladda dagarna');
     $('#status').textContent = '';
-    $('#updated').textContent = `Tablån uppdaterades ${fmtStamp.format(data.updated * 1000)}.`;
+    $('#updated').textContent = `Tablån uppdaterades ${fmtStamp.format(idx.updated * 1000)}. ${idx.channels.length} kanaler.`;
     if (first) route(); else render({ keepScroll: true });
   } catch (err) {
     if (!state.data) $('#status').textContent = 'Kunde inte hämta tablån just nu. Försök igen om en stund.';

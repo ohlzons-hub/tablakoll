@@ -11,7 +11,7 @@ En svensk TV-tablå som webbapp. Fungerar i webbläsaren och kan installeras på
 
 ## Så fungerar det
 
-`scripts/fetch-epg.mjs` hämtar tablån (från Allentes öppna tablå-API) och sparar `data/epg.json`.
+`scripts/fetch-epg.mjs` hämtar tablån (från Allentes öppna tablå-API) och sparar en fil per dag i `data/` plus `data/index.json`. Regionala SVT1-varianter, tolkade/textade specialkanaler och testkanaler hoppas över.
 GitHub Actions (`.github/workflows/deploy.yml`) kör skriptet var fjärde timme och publicerar sidan på GitHub Pages.
 
 ## Kom igång
