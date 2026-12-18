@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tablåkoll</title>
+<meta name="claude:search" content="Tablåkoll är en svensk TV-tablå som webbapp. Man ser vad som går just nu på alla kanaler med förloppsstaplar, bläddrar i dagens och veckans tablå per kanal, söker program och sparar favoritkanaler. Mörk, mobilvänlig design i stil med en TV-guide.">
+<meta name="description" content="Se vad som går på TV just nu och hela veckans tablå för svenska kanaler.">
+<meta name="theme-color" content="#101018">
+<meta name="color-scheme" content="light dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <a class="logo" href="#nu" aria-label="Tablåkoll, till Just nu">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="6" width="28" height="19" rx="4"/><path d="M11 29h10M13 2l3 4 3-4"/></svg>
+      Tablåkoll
+    </a>
+    <nav class="tabs" aria-label="Vyer">
+      <a href="#nu" data-view="nu">Just nu</a>
+      <a href="#tabla" data-view="tabla">Tablå</a>
+      <a href="#ikvall" data-view="ikvall">I kväll</a>
+    </nav>
+  </div>
+  <div class="tools">
+    <label class="search">
+      <span class="sr">Sök program</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input id="q" type="search" placeholder="Sök program, t.ex. Rapport eller film" autocomplete="off">
+    </label>
+    <div class="chips" id="filters" role="group" aria-label="Filter"></div>
+  </div>
+</header>
+
+<main id="main">
+  <section id="status" class="status" aria-live="polite">Hämtar tablån …</section>
+  <section id="view"></section>
+</main>
+
+<footer class="foot">
+  <p id="updated"></p>
+  <p>Tablådata från Allente. Tider visas i svensk tid. Tryck på ett program för detaljer, stjärnan sparar en kanal som favorit.</p>
+</footer>
+
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <form method="dialog" class="dlg-close"><button aria-label="Stäng">×</button></form>
+  <div id="dlg-body"></div>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
