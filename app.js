@@ -99,7 +99,7 @@ function renderPicker() {
   const groups = CH_GROUPS.map(([name, test]) => {
     const inGroup = left.filter(test);
     for (const c of inGroup) left.splice(left.indexOf(c), 1);
-    return [name, inGroup.filter((c) => !q || c.name.toLowerCase().includes(q))];
+    return [name, inGroup.filter((c) => !q || c.name.toLowerCase().includes(q)).sort((a, b) => abc(a.name, b.name))];
   }).filter(([, list]) => list.length);
   $('#chlist').innerHTML = groups.map(([name, list]) => `<div class="grp"><div class="lg">${esc(name)}
       <button type="button" class="mini" data-grp="${esc(name)}">${list.every((c) => !vis || vis.has(c.id)) ? 'Avmarkera' : 'Markera'} alla</button></div>
@@ -157,6 +157,7 @@ const meta = (p) => {
   return bits.join(' · ');
 };
 // Titel med lagen när det är en match, t.ex. "Serie A: Atalanta – Genoa".
+const abc = (a, b) => String(a).localeCompare(String(b), 'sv');
 const ttl = (p) => (p.mt ? `${p.t}: ${p.mt}` : p.t);
 // Märkning för direktsändning och repris (bedöms när tablån hämtas).
 const flag = (p) => (p.lv ? '<span class="flag lv">Direkt</span>' : p.rp ? '<span class="flag rp">Repris</span>' : p.pr ? '<span class="flag pr">Premiär</span>' : '');
@@ -254,8 +255,8 @@ function renderClock() {
         <label>Visa<select id="clkmode">${opt('from', 'Startar från kl.', clk.mode)}${opt('at', 'Pågår kl.', clk.mode)}</select></label>
         <label>Tid<span class="timewrap"><input id="attime" type="time" step="300" value="${state.at ? hhmm : ''}" aria-label="Välj tid (tomt = nu)"><button type="button" class="mini" data-at="nu">Rensa</button></span></label>
         <label>Dag<select id="atday">${availableDays().map((k) => opt(k, dayLabel(k), at.day)).join('')}</select></label>
-        <label>Kanal<select id="clkch">${opt('', 'Mina valda kanaler', clk.ch)}${opt('*', 'Alla kanaler', clk.ch)}${fav.length ? opt('fav', 'Mina favoriter', clk.ch) : ''}${all.map((c) => opt(c.id, c.name, clk.ch)).join('')}</select></label>
-        <label>Programtyp<select id="clktyp">${CLOCK_TYPES.map(([v, l]) => opt(v, l, clk.typ)).join('')}</select></label>
+        <label>Kanal<select id="clkch">${opt('', 'Mina valda kanaler', clk.ch)}${opt('*', 'Alla kanaler', clk.ch)}${fav.length ? opt('fav', 'Mina favoriter', clk.ch) : ''}${[...all].sort((a, b) => abc(a.name, b.name)).map((c) => opt(c.id, c.name, clk.ch)).join('')}</select></label>
+        <label>Programtyp<select id="clktyp">${CLOCK_TYPES.slice(0, 1).concat(CLOCK_TYPES.slice(1).sort((a, b) => abc(a[1], b[1]))).map(([v, l]) => opt(v, l, clk.typ)).join('')}</select></label>
       </div>
     </div>`;
   const sub = `${esc(dayLabel(at.day))}, ${esc(fmtLong.format(t * 1000))}. ${clk.mode === 'at' ? 'Det som pågår då.' : 'Det som börjar då och sex timmar framåt.'}`;
@@ -355,7 +356,7 @@ function renderFilters() {
     `<button class="chip" data-filter="fav" aria-pressed="${state.onlyFav}">★ Favoriter</button>` +
     `<label class="sr" for="genresel">Kategori</label><select id="genresel" class="genresel${state.genre ? ' on' : ''}">` +
     `<option value="">Kategori</option>` +
-    GENRES.map((g) => `<option value="${g.id}"${state.genre === g.id ? ' selected' : ''}>${g.label.replace('● ', '')}</option>`).join('') +
+    [...GENRES].sort((a, b) => abc(a.label.replace('● ', ''), b.label.replace('● ', ''))).map((g) => `<option value="${g.id}"${state.genre === g.id ? ' selected' : ''}>${g.label.replace('● ', '')}</option>`).join('') +
     `</select>`;
 }
 
@@ -398,7 +399,7 @@ function renderMatches() {
   const head = '<h2>Matcher</h2><p class="sub">Spelschema med TV-kanaler och streaming. Tryck på en match för detaljer och kalender.</p>';
   if (!mstate.data) return head + '<p class="status">Hämtar matcher …</p>';
   const all = mstate.data.matches.filter((m) => m.t + matchLen(m) > nowSec());
-  const leagues = [...new Set(all.map((m) => m.lg))];
+  const leagues = [...new Set(all.map((m) => m.lg))].sort(abc);
   let list = all;
   if (mstate.league) list = list.filter((m) => m.lg === mstate.league);
   if (mstate.mine) list = list.filter((m) => isMine(m.h) || isMine(m.a));
