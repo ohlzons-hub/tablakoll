@@ -76,7 +76,9 @@ const list = [...channels.values()]
 //  * Viaplay skriver matchdatum i beskrivningen, t.ex. "(18/12-26)", Eurosport i titeln, t.ex. "2026-12-06".
 //    Samma dag som sändningen (eller natten efter) = direkt, tidigare = repris.
 //  * Ett program med samma titel och beskrivning som redan har sänts är en repris.
-//  * En sportsändning utan datum som sänds för första gången dagtid/kväll räknas som direkt.
+//  * En sportsändning utan datum som sänds för första gången dagtid/kväll på en kanal som normalt
+//    sänder direkt (LIVE_CH) räknas som direkt.
+const LIVE_CH = /sport live|^TV4 Hockey$|^V sport live|^ATG Live$|^SVT|^TV(3|4|6|10|12)$|^Kanal 5$|^Sjuan$|^NRK|^DR|^Yle|^TV 2$/i;
 const hourSthlm = (sec) => +new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', hourCycle: 'h23' }).format(sec * 1000);
 const dayNum = (y, m, d) => Date.UTC(y < 100 ? 2000 + y : y, m - 1, d) / 864e5;
 function eventDay(p) {
@@ -85,6 +87,8 @@ function eventDay(p) {
   if (m) return dayNum(+m[3], +m[2], +m[1]);
   m = p.t.match(/(20\d\d)-(\d\d)-(\d\d)\s*$/);
   if (m) return dayNum(+m[1], +m[2], +m[3]);
+  m = p.t.match(/\b(\d{1,2})\.(\d{1,2})\.(20\d\d)\b/);
+  if (m) return dayNum(+m[3], +m[2], +m[1]);
   return null;
 }
 const NOT_MATCH = /highlights|höjdpunkter|sammandrag|sammanfattning|magasin|magazine|studio|preview|stories|confidential|fast zone|filler|tröjor|on the fly|tiki-taka|ur spår|redbull tv/i;
@@ -93,7 +97,7 @@ const isSportEvent = (p) =>
   !(p.g || []).some((g) => /sportsmagasin|sportnyheter|sportfiske/i.test(g)) && !NOT_MATCH.test(p.t);
 
 const firstSeen = new Map();
-const allProgs = list.flatMap((c) => c.programs).sort((a, b) => a.s - b.s);
+const allProgs = list.flatMap((c) => c.programs.map((p) => [p, c.name])).sort((a, b) => a[0].s - b[0].s).map(([p, name]) => ((p.ch = name), p));
 for (const p of allProgs) {
   const key = (p.d || '').length > 50 ? p.t + '|' + p.d : null;
   const earlier = key && firstSeen.has(key) && p.s - firstSeen.get(key) > 3 * 3600;
@@ -107,8 +111,9 @@ for (const p of allProgs) {
     if (ev === bd || (ev === bd - 1 && h < 9)) p.lv = 1;
     else if (ev < bd) p.rp = 1;
   } else if (earlier) p.rp = 1;
-  else if (/direkt|live från|sänds live/i.test(p.d || '') || (h >= 9 && !/^Sändning av programmet/i.test(p.d || ''))) p.lv = 1;
+  else if (/direktsänd|direkt från|live från|sänds live/i.test(p.d || '') || (h >= 9 && LIVE_CH.test(p.ch))) p.lv = 1;
 }
+for (const p of allProgs) delete p.ch;
 const nLive = allProgs.filter((p) => p.lv).length, nRep = allProgs.filter((p) => p.rp).length;
 console.log(`Direkt: ${nLive}, repriser: ${nRep}`);
 for (const c of list) for (const p of c.programs) if (p.lv && Math.random() < 0.08) console.log(`  DIREKT ${c.name} ${stockholmDate(new Date(p.s * 1000))} ${hourSthlm(p.s)} ${p.t}`);
