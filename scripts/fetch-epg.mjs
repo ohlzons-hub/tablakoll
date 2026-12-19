@@ -24,7 +24,7 @@ async function fetchDay(date) {
 }
 
 const channels = new Map();
-const KEYS = new Set(), TAGS = new Map(), SAMPLES = [];
+
 const seen = new Set();
 let ok = 0;
 
@@ -39,10 +39,6 @@ for (let i = -DAYS_BACK; i <= DAYS_AHEAD; i++) {
       }
       const target = channels.get(ch.id);
       for (const p of ch.programs ?? []) {
-        for (const k of Object.keys(p)) KEYS.add(k);
-        for (const t of p.tags ?? []) TAGS.set(JSON.stringify(t), (TAGS.get(JSON.stringify(t)) || 0) + 1);
-        if ((p.genres || []).some((g) => /sport|fotboll|hockey/i.test(g)) && SAMPLES.length < 400 && Math.random() < 0.12) SAMPLES.push([cleanName(ch.name), p.eventStart.slice(5,16), p.title, (p.genres||[]).join('/'), (p.shortDescription || '').slice(0, 110)].join(' ¦ '));
-        { const hay = p.title + ' ' + (p.shortDescription || ''); for (const w of ['live', 'direkt', 'repris', '(r)', 'höjdpunkter', 'highlights', 'sammandrag']) if (hay.toLowerCase().includes(w)) TAGS.set(w, (TAGS.get(w) || 0) + 1); }
         if (!p.eventStart || !p.eventEnd || seen.has(p.id)) continue;
         seen.add(p.id);
         const prog = {
@@ -75,6 +71,49 @@ const list = [...channels.values()]
   .filter((c) => c.programs.length)
   .map((c) => ({ ...c, programs: c.programs.sort((a, b) => a.s - b.s) }));
 
+// ---- Direkt eller repris? ----
+// Tablån har ingen egen live-flagga, så det avgörs utifrån texten:
+//  * Viaplay skriver matchdatum i beskrivningen, t.ex. "(18/12-26)", Eurosport i titeln, t.ex. "2026-12-06".
+//    Samma dag som sändningen (eller natten efter) = direkt, tidigare = repris.
+//  * Ett program med samma titel och beskrivning som redan har sänts är en repris.
+//  * En sportsändning utan datum som sänds för första gången dagtid/kväll räknas som direkt.
+const hourSthlm = (sec) => +new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', hourCycle: 'h23' }).format(sec * 1000);
+const dayNum = (y, m, d) => Date.UTC(y < 100 ? 2000 + y : y, m - 1, d) / 864e5;
+function eventDay(p) {
+  const txt = `${p.t} ${p.d || ''}`;
+  let m = txt.match(/\((?:\d{1,2}-)?(\d{1,2})\/(\d{1,2})(?:-|\s)(\d{2,4})\)/);
+  if (m) return dayNum(+m[3], +m[2], +m[1]);
+  m = p.t.match(/(20\d\d)-(\d\d)-(\d\d)\s*$/);
+  if (m) return dayNum(+m[1], +m[2], +m[3]);
+  return null;
+}
+const NOT_MATCH = /highlights|höjdpunkter|sammandrag|sammanfattning|magasin|magazine|studio|preview|stories|confidential|fast zone|filler|tröjor|on the fly|tiki-taka|ur spår|redbull tv/i;
+const isSportEvent = (p) =>
+  (p.g || []).some((g) => /^sport$|ishockey|fotboll|handboll|tennis|golf|motor|längd|alpint|skid|hästsport|cykl|snooker|backhopp/i.test(g)) &&
+  !(p.g || []).some((g) => /sportsmagasin|sportnyheter|sportfiske/i.test(g)) && !NOT_MATCH.test(p.t);
+
+const firstSeen = new Map();
+const allProgs = list.flatMap((c) => c.programs).sort((a, b) => a.s - b.s);
+for (const p of allProgs) {
+  const key = (p.d || '').length > 50 ? p.t + '|' + p.d : null;
+  const earlier = key && firstSeen.has(key) && p.s - firstSeen.get(key) > 3 * 3600;
+  if (key && !firstSeen.has(key)) firstSeen.set(key, p.s);
+  if (/\brepris\b|\(r\)/i.test(p.t + ' ' + (p.d || ''))) { p.rp = 1; continue; }
+  if (!isSportEvent(p)) { if (earlier) p.rp = 1; continue; }
+  const ev = eventDay(p);
+  const bd = dayNum(...stockholmDate(new Date(p.s * 1000)).split('-').map(Number));
+  const h = hourSthlm(p.s);
+  if (ev != null) {
+    if (ev === bd || (ev === bd - 1 && h < 9)) p.lv = 1;
+    else if (ev < bd) p.rp = 1;
+  } else if (earlier) p.rp = 1;
+  else if (/direkt|live från|sänds live/i.test(p.d || '') || (h >= 9 && !/^Sändning av programmet/i.test(p.d || ''))) p.lv = 1;
+}
+const nLive = allProgs.filter((p) => p.lv).length, nRep = allProgs.filter((p) => p.rp).length;
+console.log(`Direkt: ${nLive}, repriser: ${nRep}`);
+for (const c of list) for (const p of c.programs) if (p.lv && Math.random() < 0.08) console.log(`  DIREKT ${c.name} ${stockholmDate(new Date(p.s * 1000))} ${hourSthlm(p.s)} ${p.t}`);
+for (const c of list) for (const p of c.programs) if (p.rp && isSportEvent(p) && Math.random() < 0.08) console.log(`  REPRIS ${c.name} ${stockholmDate(new Date(p.s * 1000))} ${hourSthlm(p.s)} ${p.t}`);
+
 // En fil per dag (efter programmets starttid i svensk tid) och ett index.
 await rm('data', { recursive: true, force: true });
 await mkdir('data', { recursive: true });
@@ -99,6 +138,3 @@ await writeFile(
 console.log(`Sparade ${list.length} kanaler, ${seen.size} program, ${keys.length} dagar.`);
 console.log('Kanaler: ' + list.map((c) => `${c.id}=${c.name}`).join(' | '));
 
-console.log('DEBUGKEYS ' + [...KEYS].join(','));
-console.log('DEBUGTAGS ' + [...TAGS].slice(0,60).map(([k,v])=>k+'='+v).join(' | '));
-for (const x of SAMPLES) console.log('DEBUGSAMPLE ' + x);
