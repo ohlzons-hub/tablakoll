@@ -155,6 +155,8 @@ const meta = (p) => {
   if (p.sn || p.ep) bits.push([p.sn && `S${p.sn}`, p.ep && `A${p.ep}`].filter(Boolean).join(' '));
   return bits.join(' · ');
 };
+// Titel med lagen när det är en match, t.ex. "Serie A: Atalanta – Genoa".
+const ttl = (p) => (p.mt ? `${p.t}: ${p.mt}` : p.t);
 // Märkning för direktsändning och repris (bedöms när tablån hämtas).
 const flag = (p) => (p.lv ? '<span class="flag lv">Direkt</span>' : p.rp ? '<span class="flag rp">Repris</span>' : p.pr ? '<span class="flag pr">Premiär</span>' : '');
 const starSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4l-5.5 2.9 1-6.2L3 9.7l6.2-.9z"/></svg>';
@@ -190,11 +192,11 @@ function renderNow() {
     const pct = cur ? Math.min(100, Math.max(0, ((t - cur.s) / (cur.e - cur.s)) * 100)) : 0;
     return `<article class="ch">
       <div class="ch-head"><a class="ch-name" href="#tabla-${esc(ch.id)}">${esc(ch.name)}</a>${starBtn(ch)}</div>
-      ${cur ? `<button class="cur" data-p="${pref(cur, ch)}"><span class="t">${esc(cur.t)}${flag(cur)}</span>
+      ${cur ? `<button class="cur" data-p="${pref(cur, ch)}"><span class="t">${esc(ttl(cur))}${flag(cur)}</span>
         <span class="m">${esc(hm(cur.s))}–${esc(hm(cur.e))} · ${Math.max(1, Math.round((cur.e - t) / 60))} min kvar${at ? ' då' : ''}</span>
         <div class="prog" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Hur långt programmet har kommit"><i style="width:${pct.toFixed(1)}%"></i></div></button>`
         : `<p class="empty">Inget program ${at ? 'då' : 'just nu'}</p>`}
-      ${upcoming.length ? `<ul class="next">${upcoming.map((p) => `<li><button data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time><span>${esc(p.t)}${flag(p)}</span></button></li>`).join('')}</ul>` : ''}
+      ${upcoming.length ? `<ul class="next">${upcoming.map((p) => `<li><button data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time><span>${esc(ttl(p))}${flag(p)}</span></button></li>`).join('')}</ul>` : ''}
     </article>`;
   }).join('');
   return `<h2>${title}</h2><p class="sub">${sub}</p>${controls}
@@ -259,7 +261,7 @@ function renderClock() {
   const list = shown.length ? `<section class="hits">${shown.map(([p, ch]) => {
       const live = p.s <= now && p.e > now;
       return `<button class="row${live ? ' live' : ''}" data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time>
-        <span><span class="t">${esc(p.t)}${flag(p)}${live ? '<span class="badge">Nu</span>' : ''}</span>${p.et ? `<span class="d">${esc(p.et)}</span>` : ''}<span class="c">${esc(ch.name)}</span></span>
+        <span><span class="t">${esc(ttl(p))}${flag(p)}${live ? '<span class="badge">Nu</span>' : ''}</span>${p.et ? `<span class="d">${esc(p.et)}</span>` : ''}<span class="c">${esc(ch.name)}</span></span>
         <span class="g">${esc(p.ty || (p.g || [])[0] || '')}</span></button>`;
     }).join('')}</section>${rows.length > shown.length ? `<p class="sub">Visar de ${shown.length} första av ${rows.length}.</p>` : ''}`
     : '<p class="status">Inga program matchar ditt val.</p>';
@@ -291,7 +293,7 @@ function renderTabla() {
     const live = p.s <= t && p.e > t, past = p.e <= t;
     return `<button class="row${live ? ' live' : past ? ' past' : ''}" data-p="${pref(p, ch)}"${live ? ' id="live"' : ''}>
       <time>${esc(hm(p.s))}</time>
-      <span><span class="t">${esc(p.t)}${flag(p)}${live ? '<span class="badge">Nu</span>' : ''}</span>${p.d ? `<span class="d">${esc(p.d)}</span>` : ''}</span>
+      <span><span class="t">${esc(ttl(p))}${flag(p)}${live ? '<span class="badge">Nu</span>' : ''}</span>${p.d ? `<span class="d">${esc(p.d)}</span>` : ''}</span>
       <span class="g">${esc((p.g || [])[0] || '')}</span></button>`;
   }).join('');
   return `<h2>Tablå</h2><p class="sub">Välj kanal och dag. Pågående program är markerat.</p>
@@ -316,7 +318,7 @@ function renderTonight() {
     const progs = ch.programs.filter((p) => p.e > from && p.s < to && progMatchesGenre(p, state.genre));
     if (!progs.length) return '';
     return `<article class="ch"><div class="ch-head"><a class="ch-name" href="#tabla-${esc(ch.id)}">${esc(ch.name)}</a>${starBtn(ch)}</div>
-      <ul class="next">${progs.map((p) => `<li><button data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time><span>${esc(p.t)}${flag(p)}</span></button></li>`).join('')}</ul></article>`;
+      <ul class="next">${progs.map((p) => `<li><button data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time><span>${esc(ttl(p))}${flag(p)}</span></button></li>`).join('')}</ul></article>`;
   }).join('');
   return `<h2>I kväll</h2><p class="sub">Det som går mellan 19.30 och 23.30, ${esc(fmtLong.format(Date.now()))}.</p>
     <div class="tonight">${cards || emptyMsg()}</div>`;
@@ -330,7 +332,7 @@ function renderSearch() {
   const hits = [];
   for (const ch of channels()) for (const p of ch.programs) {
     if (p.e <= t || !progMatchesGenre(p, state.genre)) continue;
-    if ((p.t || '').toLowerCase().includes(q) || (p.d || '').toLowerCase().includes(q)) hits.push([p, ch]);
+    if ((ttl(p) || '').toLowerCase().includes(q) || (p.d || '').toLowerCase().includes(q)) hits.push([p, ch]);
   }
   hits.sort((a, b) => a[0].s - b[0].s);
   const shown = hits.slice(0, 150);
@@ -338,7 +340,7 @@ function renderSearch() {
     ${shown.length ? `<section class="hits">${shown.map(([p, ch]) => {
       const live = p.s <= t;
       return `<button class="row${live ? ' live' : ''}" data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time>
-        <span><span class="c">${esc(ch.name)} · ${esc(cap(fmtWeek.format(p.s * 1000)))} ${esc(fmtDm.format(p.s * 1000))}</span><span class="t">${esc(p.t)}${flag(p)}${live ? '<span class="badge">Nu</span>' : ''}</span>${p.d ? `<span class="d">${esc(p.d)}</span>` : ''}</span>
+        <span><span class="c">${esc(ch.name)} · ${esc(cap(fmtWeek.format(p.s * 1000)))} ${esc(fmtDm.format(p.s * 1000))}</span><span class="t">${esc(ttl(p))}${flag(p)}${live ? '<span class="badge">Nu</span>' : ''}</span>${p.d ? `<span class="d">${esc(p.d)}</span>` : ''}</span>
         <span class="g">${esc((p.g || [])[0] || '')}</span></button>`;
     }).join('')}</section>` : ''}`;
 }
@@ -432,7 +434,7 @@ function openMatch(m) {
   const p = { t: `${m.h} – ${m.a}`, s: m.t, e: m.t + matchLen(m), d: `${m.lg}${m.v ? ', ' + m.v : ''}. Sänds på ${chs}.` };
   const t = nowSec();
   $('#dlg-body').innerHTML = `<div class="noimg"></div><div class="dlg-txt">
-      <h3 id="dlg-title">${esc(p.t)}</h3>
+      <h3 id="dlg-title">${esc(ttl(p))}</h3>
       <p class="flagline">${matchLive(m) ? `<span class="flag lv">Pågår${m.sc ? ' · ' + esc(m.sc) : ''}</span>` : `<span class="flag nk">${esc(m.lg)}</span>`}</p>
       <p class="m">${esc(cap(fmtLong.format(m.t * 1000)))} · ${esc(hm(m.t))}${m.v ? ' · ' + esc(m.v) : ''}</p>
       <p><b>Visas på</b></p>
@@ -459,7 +461,7 @@ function openProgram(p, ch) {
   const live = p.s <= t && p.e > t;
   $('#dlg-body').innerHTML = `${p.i ? `<img class="dlg-img" alt="" src="${esc(p.i)}">` : '<div class="noimg"></div>'}
     <div class="dlg-txt">
-      <h3 id="dlg-title">${esc(p.t)}</h3>${p.et ? `<p class="ept">${esc(p.et)}</p>` : ''}
+      <h3 id="dlg-title">${esc(ttl(p))}</h3>${p.et ? `<p class="ept">${esc(p.et)}</p>` : ''}
       <p class="flagline">${p.lv ? '<span class="flag lv">Direktsändning</span>' : p.rp ? '<span class="flag rp">Repris</span>' : p.pr ? '<span class="flag pr">Premiär</span>' : '<span class="flag nk">Ingen uppgift om direkt eller repris</span>'}</p>
       <p class="m">${esc(ch.name)} · ${esc(cap(fmtLong.format(p.s * 1000)))} · ${esc(meta(p))}${live ? ' <span class="badge">Sänds nu</span>' : ''}</p>
       ${p.ld || p.d ? `<p>${esc(p.ld || p.d)}</p>` : '<p class="m">Ingen beskrivning finns.</p>'}
@@ -562,7 +564,7 @@ function calBlock() {
 }
 
 function wireCal(p, ch) {
-  const title = `${p.t} (${ch.name})`;
+  const title = `${ttl(p)} (${ch.name})`;
   const desc = [p.d, `${ch.name}, ${fmtLong.format(p.s * 1000)} kl. ${hm(p.s)}–${hm(p.e)}.`, 'Från Tablåkoll.'].filter(Boolean).join('\n\n');
   const update = () => {
     const mins = +$('#remind').value;

@@ -1,6 +1,6 @@
 // Hämtar TV-tablån för de kommande dagarna och skriver data/epg.json.
 // Körs av GitHub Actions (se .github/workflows/deploy.yml) eller lokalt: node scripts/fetch-epg.mjs
-import { writeFile, mkdir, rm } from 'node:fs/promises';
+import { writeFile, mkdir, rm, readFile, readdir } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 
 const DAYS_BACK = 1;
@@ -127,6 +127,28 @@ for (const c of list) {
 }
 console.log(`Detaljer matchade: ${matched} program`);
 
+// ---- Vilka lag möts? ----
+// 1) beskrivningen: "... där Atalanta ställs mot Genoa i ..."  2) avsnittstitel "A - B"  3) spelschemat från TVmatchen.
+let fixtures = [];
+try { fixtures = JSON.parse(await readFile('data/matches.json', 'utf8')).matches || []; } catch {}
+let teams = 0;
+for (const c of list) {
+  const ck = norm(c.name);
+  for (const p of c.programs) {
+    if (!(p.g || []).some((g) => /sport|fotboll|hockey|handboll|tennis|basket|bandy/i.test(g))) continue;
+    let m = (p.d || '').match(/där (.+?) (?:ställs|möter|tar emot|gästar)(?: mot)? (.+?)(?: i | på |\.|,|$)/);
+    let mt = m ? `${m[1].trim()} – ${m[2].trim()}` : null;
+    if (!mt && p.et && /\s[-–]\s|\svs\.?\s/i.test(p.et)) mt = p.et.replace(/\s(?:-|vs\.?)\s/i, ' – ');
+    if (!mt && /:\s*.+\s[-–]\s.+/.test(p.t)) mt = null; // titeln har redan lagen
+    else if (!mt && fixtures.length) {
+      const f = fixtures.find((x) => x.ch.some((h) => norm(h.n) === ck) && x.t >= p.s - 600 && x.t <= p.e - 1800);
+      if (f) mt = `${f.h} – ${f.a}`;
+    }
+    if (mt && !p.t.includes(mt.split(' – ')[0])) { p.mt = mt; teams++; }
+  }
+}
+console.log(`Lag hittade för ${teams} sändningar`);
+
 // ---- Direkt eller repris? ----
 // Tablån har ingen egen live-flagga, så det avgörs utifrån texten:
 //  * Viaplay skriver matchdatum i beskrivningen, t.ex. "(18/12-26)", Eurosport i titeln, t.ex. "2026-12-06".
@@ -186,7 +208,8 @@ const nLive = allProgs.filter((p) => p.lv).length, nRep = allProgs.filter((p) =>
 console.log(`Direkt: ${nLive}, repriser: ${nRep}, premiärer: ${allProgs.filter((p) => p.pr).length}`);
 
 // En fil per dag (efter programmets starttid i svensk tid) och ett index.
-await rm('data', { recursive: true, force: true });
+// Ta bort gamla tablåfiler men behåll matches.json.
+for (const f of await readdir('data').catch(() => [])) if (/^day-|^index\.json$/.test(f)) await rm('data/' + f);
 await mkdir('data', { recursive: true });
 const days = {};
 for (const c of list) {

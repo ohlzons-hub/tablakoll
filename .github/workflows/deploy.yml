@@ -24,11 +24,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Hämta tablå
-        run: node scripts/fetch-epg.mjs && ls -la data && gzip -c data/epg.json | wc -c
       - name: Hämta matcher
         continue-on-error: true
         run: node scripts/fetch-matches.mjs
+      - name: Hämta tablå
+        run: node scripts/fetch-epg.mjs && ls -la data
       - name: Bygg sidan
         run: |
           mkdir -p _site
