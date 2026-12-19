@@ -176,45 +176,11 @@ function dayLabel(k) {
 }
 
 function renderNow() {
-  const at = state.at;
-  const t = at ? stockholmTs(at.day, at.h, at.m) : nowSec();
-  const need = [dayKey(t - 86400), dayKey(t), dayKey(t + 4 * 3600)];
-  if (need.some((k) => state.data.days.includes(k) && !state.loaded.has(k))) ensureDays(need);
-  const hhmm = at ? `${String(at.h).padStart(2, '0')}:${String(at.m).padStart(2, '0')}` : '';
-  const days = availableDays();
-  const controls = `<div class="when">
-      <div class="chips light" role="group" aria-label="Klockslag">
-        <button class="chip" data-at="nu" aria-pressed="${!at}">Nu</button>
-        ${HOURS.map((h) => `<button class="chip" data-at="${h}" aria-pressed="${!!at && at.h === h && at.m === 0}">${h}:00</button>`).join('')}
-        <label class="timepick"><span class="sr">Välj eget klockslag</span><input id="attime" type="time" step="300" value="${hhmm}"></label>
-        <label class="sr" for="atday">Dag</label>
-        <select id="atday" class="daypick">${days.map((k) => `<option value="${k}"${(at ? at.day : dayKey(t)) === k ? ' selected' : ''}>${esc(dayLabel(k))}</option>`).join('')}</select>
-      </div>
-      <div class="chips light" role="group" aria-label="Sortering">
-        <span class="lbl">Sortera</span>
-        <button class="chip" data-sort="kanal" aria-pressed="${state.sort !== 'tid'}">Kanal</button>
-        <button class="chip" data-sort="tid" aria-pressed="${state.sort === 'tid'}">Klockslag</button>
-      </div>
-    </div>`;
-  const title = at ? `Klockan ${hhmm}` : 'Just nu';
-  const sub = at ? `${esc(dayLabel(at.day))}, ${esc(fmtLong.format(t * 1000))}` : `${esc(cap(fmtLong.format(Date.now())))} · klockan ${esc(hm(t))}`;
-
-  if (state.sort === 'tid') {
-    // Platt lista över alla kanaler, sorterad efter starttid: det som pågår vid t och tre timmar framåt.
-    const until = t + 3 * 3600, rows = [];
-    for (const ch of channels()) for (const p of ch.programs) {
-      if (p.e > t && p.s < until && progMatchesGenre(p, state.genre)) rows.push([p, ch]);
-    }
-    rows.sort((a, b) => a[0].s - b[0].s || a[1].name.localeCompare(b[1].name, 'sv'));
-    const real = nowSec();
-    return `<h2>${title}</h2><p class="sub">${sub}. Sorterat efter klockslag, tre timmar framåt.</p>${controls}
-      ${rows.length ? `<section class="hits">${rows.map(([p, ch]) => {
-        const live = p.s <= real && p.e > real, running = p.s <= t;
-        return `<button class="row${live ? ' live' : ''}" data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time>
-          <span><span class="c">${esc(ch.name)}${running && at ? ' · pågår' : ''}</span><span class="t">${esc(p.t)}${flag(p)}${live ? '<span class="badge">Nu</span>' : ''}</span></span>
-          <span class="g">${esc((p.g || [])[0] || '')}</span></button>`;
-      }).join('')}</section>` : emptyMsg()}`;
-  }
+  const at = null;
+  const t = nowSec();
+  const controls = '<p class="sub"><a href="#klockslag">Välj ett annat klockslag eller se vad som börjar en viss tid →</a></p>';
+  const title = 'Just nu';
+  const sub = `${esc(cap(fmtLong.format(Date.now())))} · klockan ${esc(hm(t))}`;
 
   const cards = channels().map((ch) => {
     const { cur, i } = findCurrent(ch, t);
@@ -233,6 +199,71 @@ function renderNow() {
   }).join('');
   return `<h2>${title}</h2><p class="sub">${sub}</p>${controls}
     <div class="grid">${cards || emptyMsg()}</div>`;
+}
+
+// ---------- Klockslag ----------
+// Alla kanaler i en lista, sorterad efter starttid: det som startar från eller pågår vid ett valt klockslag.
+const CLOCK_TYPES = [
+  ['', 'Alla programtyper'],
+  ['sport', 'Sport (alla)'],
+  ['live', 'Sport · direktsänd'],
+  ['film', 'Filmer'],
+  ['serie', 'Serier'],
+  ['nyheter', 'Nyheter'],
+  ['dok', 'Dokumentär och fakta'],
+  ['barn', 'Barn'],
+  ['nojen', 'Underhållning'],
+];
+function matchType(p, typ) {
+  if (!typ) return true;
+  const g = ((p.g || []).join(' ') + ' ' + (p.ty || '')).toLowerCase();
+  if (typ === 'live') return p.lv === 1 && progMatchesGenre(p, 'sport');
+  if (typ === 'film') return p.ty === 'Film' || /\bfilm\b|spelfilm|långfilm/.test(g);
+  if (typ === 'serie') return p.ty === 'Serie' || /serie|drama|komedi|deckare|kriminal/.test(g);
+  if (typ === 'nojen') return /underhållning|frågesport|humor|musik|talkshow|reality|show/.test(g);
+  return progMatchesGenre(p, typ);
+}
+const clk = { mode: store.get('clkMode', 'from'), ch: '', typ: '' };
+function renderClock() {
+  const now = nowSec();
+  const at = state.at || { day: dayKey(now), h: +hm(now).slice(0, 2), m: +hm(now).slice(3, 5), isNow: true };
+  const t = stockholmTs(at.day, at.h, at.m);
+  const need = [dayKey(t - 86400), dayKey(t), dayKey(t + 86400)];
+  if (need.some((k) => state.data.days.includes(k) && !state.loaded.has(k))) ensureDays(need);
+  const hhmm = `${String(at.h).padStart(2, '0')}:${String(at.m).padStart(2, '0')}`;
+  const all = state.data.channels;
+  const fav = all.filter((c) => state.favs.has(c.id));
+  const chans = clk.ch === '*' ? all : clk.ch === 'fav' ? fav : clk.ch ? all.filter((c) => c.id === clk.ch) : channels();
+  const rows = [];
+  for (const ch of chans) for (const p of ch.programs) {
+    const hit = clk.mode === 'at' ? p.s <= t && p.e > t : p.s >= t && p.s < t + 6 * 3600;
+    if (hit && matchType(p, clk.typ)) rows.push([p, ch]);
+  }
+  rows.sort((a, b) => a[0].s - b[0].s || a[1].name.localeCompare(b[1].name, 'sv'));
+  const shown = rows.slice(0, 250);
+  const opt = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
+  const controls = `<div class="when">
+      <div class="chips light" role="group" aria-label="Klockslag">
+        <button class="chip" data-at="nu" aria-pressed="${!state.at}">Nu</button>
+        ${HOURS.map((h) => `<button class="chip" data-at="${h}" aria-pressed="${!!state.at && at.h === h && at.m === 0}">${h}:00</button>`).join('')}
+      </div>
+      <div class="selrow">
+        <label>Visa<select id="clkmode">${opt('from', 'Startar från kl.', clk.mode)}${opt('at', 'Pågår kl.', clk.mode)}</select></label>
+        <label>Tid<input id="attime" type="time" step="300" value="${hhmm}"></label>
+        <label>Dag<select id="atday">${availableDays().map((k) => opt(k, dayLabel(k), at.day)).join('')}</select></label>
+        <label>Kanal<select id="clkch">${opt('', 'Mina valda kanaler', clk.ch)}${opt('*', 'Alla kanaler', clk.ch)}${fav.length ? opt('fav', 'Mina favoriter', clk.ch) : ''}${all.map((c) => opt(c.id, c.name, clk.ch)).join('')}</select></label>
+        <label>Programtyp<select id="clktyp">${CLOCK_TYPES.map(([v, l]) => opt(v, l, clk.typ)).join('')}</select></label>
+      </div>
+    </div>`;
+  const sub = `${esc(dayLabel(at.day))}, ${esc(fmtLong.format(t * 1000))}. ${clk.mode === 'at' ? 'Det som pågår då.' : 'Det som börjar då och sex timmar framåt.'}`;
+  const list = shown.length ? `<section class="hits">${shown.map(([p, ch]) => {
+      const live = p.s <= now && p.e > now;
+      return `<button class="row${live ? ' live' : ''}" data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time>
+        <span><span class="t">${esc(p.t)}${flag(p)}${live ? '<span class="badge">Nu</span>' : ''}</span>${p.et ? `<span class="d">${esc(p.et)}</span>` : ''}<span class="c">${esc(ch.name)}</span></span>
+        <span class="g">${esc(p.ty || (p.g || [])[0] || '')}</span></button>`;
+    }).join('')}</section>${rows.length > shown.length ? `<p class="sub">Visar de ${shown.length} första av ${rows.length}.</p>` : ''}`
+    : '<p class="status">Inga program matchar ditt val.</p>';
+  return `<h2>${at.isNow ? 'Klockslag' : 'Klockan ' + hhmm}</h2><p class="sub">${sub}</p>${controls}${list}`;
 }
 
 function availableDays() {
@@ -335,7 +366,7 @@ function render({ keepScroll = false } = {}) {
     if (!state.q && a.dataset.view === state.view) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  const html = state.q ? renderSearch() : state.view === 'tabla' ? renderTabla() : state.view === 'ikvall' ? renderTonight() : state.view === 'matcher' ? renderMatches() : state.view === 'sparat' ? renderSaved() : renderNow();
+  const html = state.q ? renderSearch() : state.view === 'tabla' ? renderTabla() : state.view === 'ikvall' ? renderTonight() : state.view === 'matcher' ? renderMatches() : state.view === 'sparat' ? renderSaved() : state.view === 'klockslag' ? renderClock() : renderNow();
   $('#view').innerHTML = html;
   renderFilters();
   updateSavedTab();
@@ -619,6 +650,9 @@ document.addEventListener('change', (e) => {
     state.at = { day: state.at?.day || dayKey(nowSec()), h, m };
     render();
   }
+  if (e.target.id === 'clkmode') { clk.mode = e.target.value; store.set('clkMode', clk.mode); render(); }
+  if (e.target.id === 'clkch') { clk.ch = e.target.value; render(); }
+  if (e.target.id === 'clktyp') { clk.typ = e.target.value; render(); }
   if (e.target.id === 'atday') {
     state.at = { day: e.target.value, h: state.at?.h ?? 20, m: state.at?.m ?? 0 };
     render();
@@ -652,7 +686,7 @@ function route() {
     state.view = 'tabla';
     const id = h.split('-')[1];
     if (id) { state.channel = id; store.set('channel', id); }
-  } else state.view = h === 'ikvall' ? 'ikvall' : h === 'matcher' ? 'matcher' : h === 'sparat' ? 'sparat' : 'nu';
+  } else state.view = h === 'ikvall' ? 'ikvall' : h === 'matcher' ? 'matcher' : h === 'sparat' ? 'sparat' : h === 'klockslag' ? 'klockslag' : 'nu';
   if (state.q) { state.q = ''; $('#q').value = ''; }
   render();
   if (state.view === 'tabla') scrollToLive(); else scrollTo(0, 0);
@@ -716,7 +750,7 @@ async function load(first) {
 }
 
 load(true);
-setInterval(() => { if (!document.hidden && !$('#dlg').open && !state.q && !(document.activeElement?.id || '').startsWith('at')) render({ keepScroll: true }); }, 30000);
+setInterval(() => { if (!document.hidden && !$('#dlg').open && !state.q && !/^(at|clk)/.test(document.activeElement?.id || '')) render({ keepScroll: true }); }, 30000);
 setInterval(() => load(false), 30 * 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render({ keepScroll: true }); });
 
