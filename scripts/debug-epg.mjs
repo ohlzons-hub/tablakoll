@@ -1,17 +1,15 @@
 import { gunzipSync } from 'node:zlib';
-for (const f of ['SE1', 'SE2']) {
-  const url = `https://epgshare01.online/epgshare01/epg_ripper_${f}.xml.gz`;
-  try {
-    const res = await fetch(url);
-    console.log('URL', url, res.status);
-    if (!res.ok) continue;
-    const xml = gunzipSync(Buffer.from(await res.arrayBuffer())).toString('utf8');
-    console.log('SIZE', xml.length);
-    const ch = [...xml.matchAll(/<channel id="([^"]+)">\s*<display-name[^>]*>([^<]+)/g)].map((m) => m[1] + '=' + m[2]);
-    console.log('CHANNELS ' + ch.length + ' ' + ch.join(' | ').slice(0, 3000));
-    const i = xml.indexOf('<programme', xml.indexOf('channel="SVT1'));
-    console.log('PROG ' + xml.slice(i, i + 2500).replace(/\s+/g, ' '));
-    const j = xml.indexOf('Brynolf');
-    if (j > 0) console.log('BRY ' + xml.slice(xml.lastIndexOf('<programme', j), j + 1500).replace(/\s+/g, ' '));
-  } catch (e) { console.log('ERR', f, e.message); }
-}
+const xml = gunzipSync(Buffer.from(await (await fetch('https://epgshare01.online/epgshare01/epg_ripper_SE1.xml.gz')).arrayBuffer())).toString('utf8');
+const ids = new Map();
+for (const m of xml.matchAll(/<programme channel="([^"]+)"/g)) ids.set(m[1], (ids.get(m[1]) || 0) + 1);
+console.log('IDS ' + [...ids].map(([k, v]) => k + ':' + v).join(' | '));
+const cats = new Map();
+for (const m of xml.matchAll(/<category[^>]*>([^<]+)</g)) cats.set(m[1], (cats.get(m[1]) || 0) + 1);
+console.log('CATS ' + [...cats].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k, v]) => k + ':' + v).join(' | '));
+for (const t of ['<previously-shown', '<new', '<premiere', '<live', '<last-chance', '<sub-title', '<credits', '<director', '<country', '<star-rating', '<episode-num system="xmltv_ns"']) console.log('TAG ' + t + ' ' + (xml.split(t).length - 1));
+const head = xml.slice(0, 1500).replace(/\s+/g, ' ');
+console.log('HEAD ' + head);
+const k = xml.indexOf('<live');
+if (k > 0) console.log('LIVE ' + xml.slice(xml.lastIndexOf('<programme', k), k + 100).replace(/\s+/g, ' ').slice(0, 1200));
+const n = xml.indexOf('<premiere');
+if (n > 0) console.log('PREM ' + xml.slice(xml.lastIndexOf('<programme', n), n + 100).replace(/\s+/g, ' ').slice(0, 1200));
