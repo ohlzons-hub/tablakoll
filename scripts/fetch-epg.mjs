@@ -24,6 +24,7 @@ async function fetchDay(date) {
 }
 
 const channels = new Map();
+const KEYS = new Set(), TAGS = new Map(), SAMPLES = [];
 const seen = new Set();
 let ok = 0;
 
@@ -38,6 +39,9 @@ for (let i = -DAYS_BACK; i <= DAYS_AHEAD; i++) {
       }
       const target = channels.get(ch.id);
       for (const p of ch.programs ?? []) {
+        for (const k of Object.keys(p)) KEYS.add(k);
+        for (const t of p.tags ?? []) TAGS.set(JSON.stringify(t), (TAGS.get(JSON.stringify(t)) || 0) + 1);
+        if (/live|direkt|repris/i.test(p.title + ' ' + (p.shortDescription || '')) && SAMPLES.length < 15) SAMPLES.push(JSON.stringify({ ...p, splashImageUri: undefined }).slice(0, 400));
         if (!p.eventStart || !p.eventEnd || seen.has(p.id)) continue;
         seen.add(p.id);
         const prog = {
@@ -93,3 +97,7 @@ await writeFile(
 );
 console.log(`Sparade ${list.length} kanaler, ${seen.size} program, ${keys.length} dagar.`);
 console.log('Kanaler: ' + list.map((c) => `${c.id}=${c.name}`).join(' | '));
+
+console.log('DEBUGKEYS ' + [...KEYS].join(','));
+console.log('DEBUGTAGS ' + [...TAGS].slice(0,60).map(([k,v])=>k+'='+v).join(' | '));
+for (const x of SAMPLES) console.log('DEBUGSAMPLE ' + x);
