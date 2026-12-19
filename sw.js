@@ -1,6 +1,6 @@
 // Enkel offline-cache: appskalet från cache, tablån från nätet i första hand.
-const CACHE = 'tablakoll-v13';
-const SHELL = ['./', 'index.html', 'app.js?v=13', 'style.css?v=13', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
+const CACHE = 'tablakoll-v14';
+const SHELL = ['./', 'index.html', 'app.js?v=14', 'style.css?v=14', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -13,7 +13,8 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   // Nätet först för allt eget (så nya versioner syns direkt), cache som reserv offline.
   e.respondWith(
-    fetch(e.request)
+    // no-cache: fråga alltid servern om det finns en nyare version (304 om inget ändrats).
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
         return res;

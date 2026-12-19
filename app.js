@@ -755,6 +755,12 @@ setInterval(() => load(false), 30 * 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render({ keepScroll: true }); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => {
+    // Leta efter en ny version varje gång appen öppnas igen.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
+  }).catch(() => {});
+  // När en ny version tar över laddas sidan om en gång, så att nya flikar och funktioner syns direkt.
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
 }
 }
