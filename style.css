@@ -119,6 +119,23 @@ h2{font-weight:800;font-stretch:110%;font-size:clamp(26px,4vw,40px);line-height:
 .flagline .flag{margin-left:0;font-size:12px}
 .chip[data-genre=live]{border-color:#e4002b}
 
+/* Kanalväljare */
+.picker{display:none;flex-direction:column;max-width:min(620px,calc(100vw - 24px));height:min(780px,calc(100dvh - 24px))}
+.picker[open]{display:flex}
+.pk-head{padding:18px 20px 12px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.pk-head h3{margin:0;font-size:26px;font-weight:800;font-stretch:108%}
+.pk-head .m{margin:0;color:var(--mute);font-size:14px}
+#chq{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg)}
+.pk-quick{display:flex;gap:6px;flex-wrap:wrap}
+.mini{border:1px solid var(--line);background:var(--card2);border-radius:999px;padding:0 12px;min-height:36px;font-size:14px;font-weight:600;cursor:pointer;color:var(--ink)}
+.pk-list{overflow:auto;padding:4px 20px 12px;flex:1}
+.pk-list .grp{padding:12px 0 4px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:2px 12px}
+.pk-list .lg{display:flex;justify-content:space-between;align-items:center;width:100%;font-weight:800;font-size:15px;padding:8px 0 6px;grid-column:1/-1}
+.pick{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-size:15px}
+.pick input{width:20px;height:20px;accent-color:var(--acc);flex:none}
+.pk-foot{margin:0;padding:12px 20px 16px;border-top:1px solid var(--line)}
+.pk-foot .btn{width:100%}
+
 /* Dialog */
 dialog{border:0;max-height:calc(100dvh - 24px);overflow:auto;border-radius:18px;padding:0;max-width:min(560px,calc(100vw - 24px));width:100%;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0008}
 dialog::backdrop{background:#0009}

@@ -48,12 +48,28 @@
 
 <footer class="foot">
   <p id="updated"></p>
-  <p>Tablådata från Allente. Visar populära kanaler som standard, välj Alla kanaler för hela utbudet. Tider visas i svensk tid. Tryck på ett program för detaljer, stjärnan sparar en kanal som favorit.</p>
+  <p>Tablådata från Allente. Välj vilka kanaler som syns under Kanaler. Tider visas i svensk tid. Tryck på ett program för detaljer, stjärnan sparar en kanal som favorit.</p>
 </footer>
 
 <dialog id="dlg" aria-labelledby="dlg-title">
   <form method="dialog" class="dlg-close"><button aria-label="Stäng">×</button></form>
   <div id="dlg-body"></div>
+</dialog>
+
+<dialog id="chdlg" class="picker" aria-labelledby="ch-title">
+  <div class="pk-head">
+    <h3 id="ch-title" tabindex="-1" autofocus>Välj kanaler</h3>
+    <p id="chcount" class="m"></p>
+    <label class="sr" for="chq">Sök kanal</label>
+    <input id="chq" type="search" placeholder="Sök kanal" autocomplete="off">
+    <div class="pk-quick">
+      <button type="button" class="mini" data-set="pop">Populära</button>
+      <button type="button" class="mini" data-set="all">Alla</button>
+      <button type="button" class="mini" data-set="none">Inga</button>
+    </div>
+  </div>
+  <div id="chlist" class="pk-list"></div>
+  <form method="dialog" class="pk-foot"><button class="btn">Klar</button></form>
 </dialog>
 
 <script src="app.js"></script>

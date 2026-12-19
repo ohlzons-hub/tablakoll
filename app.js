@@ -48,7 +48,7 @@ const state = {
   view: 'nu',
   favs: new Set(store.get('favs', [])),
   onlyFav: store.get('onlyFav', false),
-  allCh: store.get('allCh', false),
+  visible: store.get('visible', store.get('allCh', false) ? 'all' : null),
   sort: store.get('sort', 'kanal'),
   at: null,
   loaded: new Set(),
@@ -69,12 +69,81 @@ const progMatchesGenre = (p, g) => {
 const channels = () => {
   let list = state.data?.channels || [];
   if (state.onlyFav) return list.filter((c) => state.favs.has(c.id));
-  if (!state.allCh && state.genre !== 'live') {
-    const pop = list.filter((c) => POPULAR.includes(c.id) || state.favs.has(c.id));
-    if (pop.length) list = pop;
-  }
-  return list;
+  if (state.genre === 'live') return list;
+  const vis = visibleSet();
+  return vis ? list.filter((c) => vis.has(c.id)) : list;
 };
+// Vilka kanaler som syns: 'all', en lista med id:n, eller null = populära.
+function visibleSet() {
+  if (state.visible === 'all') return null;
+  return new Set(Array.isArray(state.visible) ? state.visible : POPULAR);
+}
+const visibleCount = () => { const v = visibleSet(); return v ? (state.data?.channels || []).filter((c) => v.has(c.id)).length : (state.data?.channels || []).length; };
+
+// ---------- Kanalväljare ----------
+const CH_GROUPS = [
+  ['Svenska huvudkanaler', (c) => POPULAR.includes(c.id)],
+  ['Sport', (c) => /sport|eurosport|atg|hockey|fotboll|tennis|motor|golf|horse/i.test(c.name)],
+  ['Film och serier', (c) => /film|series|classics|crime|skyshowtime|hits|stars|sf-kanalen/i.test(c.name)],
+  ['Nyheter', (c) => /news|cnn|cnbc|bloomberg|jazeera|^dw|cgtn|svt24|freedom/i.test(c.name)],
+  ['Fakta och dokumentär', (c) => /discovery|geographic|history|explore|nature|axess|tlc|investigation|fakta|kunskap|köket/i.test(c.name)],
+  ['Barn', (c) => /barn|nick|cartoon|moonbug|super|ramasjang/i.test(c.name)],
+  ['Nordiska', (c) => /^nrk|^dr|^yle|^tv 2$|norge/i.test(c.name)],
+  ['Övriga', () => true],
+];
+function renderPicker() {
+  const q = ($('#chq')?.value || '').trim().toLowerCase();
+  const vis = visibleSet();
+  const left = [...(state.data?.channels || [])];
+  const groups = CH_GROUPS.map(([name, test]) => {
+    const inGroup = left.filter(test);
+    for (const c of inGroup) left.splice(left.indexOf(c), 1);
+    return [name, inGroup.filter((c) => !q || c.name.toLowerCase().includes(q))];
+  }).filter(([, list]) => list.length);
+  $('#chlist').innerHTML = groups.map(([name, list]) => `<div class="grp"><div class="lg">${esc(name)}
+      <button type="button" class="mini" data-grp="${esc(name)}">${list.every((c) => !vis || vis.has(c.id)) ? 'Avmarkera' : 'Markera'} alla</button></div>
+      ${list.map((c) => `<label class="pick"><input type="checkbox" value="${esc(c.id)}"${!vis || vis.has(c.id) ? ' checked' : ''}><span>${esc(c.name)}</span></label>`).join('')}
+    </div>`).join('') || '<p class="status">Ingen kanal matchar.</p>';
+  $('#chcount').textContent = `${visibleCount()} av ${state.data.channels.length} kanaler visas`;
+}
+function setVisible(ids) {
+  const all = state.data.channels.map((c) => c.id);
+  state.visible = ids === 'all' || ids.length === all.length ? 'all' : ids;
+  store.set('visible', state.visible);
+  renderPicker();
+  render({ keepScroll: true });
+}
+function openPicker() {
+  $('#chq').value = '';
+  renderPicker();
+  $('#chdlg').showModal();
+}
+$('#chdlg').addEventListener('change', (e) => {
+  if (e.target.type !== 'checkbox') return;
+  const vis = visibleSet() || new Set(state.data.channels.map((c) => c.id));
+  e.target.checked ? vis.add(e.target.value) : vis.delete(e.target.value);
+  setVisible(state.data.channels.map((c) => c.id).filter((id) => vis.has(id)));
+});
+$('#chdlg').addEventListener('click', (e) => {
+  if (e.target === $('#chdlg')) return $('#chdlg').close();
+  const a = e.target.closest('[data-set]');
+  if (a) {
+    const v = a.dataset.set;
+    if (v === 'all') setVisible('all');
+    else if (v === 'none') setVisible([]);
+    else { state.visible = null; store.set('visible', null); renderPicker(); render({ keepScroll: true }); }
+    return;
+  }
+  const g = e.target.closest('[data-grp]');
+  if (g) {
+    const boxes = [...g.closest('.grp').querySelectorAll('input')];
+    const on = boxes.some((b) => !b.checked);
+    const vis = visibleSet() || new Set(state.data.channels.map((c) => c.id));
+    for (const b of boxes) on ? vis.add(b.value) : vis.delete(b.value);
+    setVisible(state.data.channels.map((c) => c.id).filter((id) => vis.has(id)));
+  }
+});
+$('#chq').addEventListener('input', renderPicker);
 const findCurrent = (ch, t) => {
   const i = ch.programs.findIndex((p) => p.e > t);
   return i < 0 ? { cur: null, i } : { cur: ch.programs[i].s <= t ? ch.programs[i] : null, i };
@@ -248,7 +317,7 @@ const emptyMsg = () => `<p class="status">${state.onlyFav && !state.favs.size ? 
 
 function renderFilters() {
   $('#filters').innerHTML =
-    `<button class="chip" data-filter="all" aria-pressed="${state.allCh && !state.onlyFav}">Alla kanaler</button>` +
+    `<button class="chip" data-filter="pick" aria-haspopup="dialog">Kanaler · ${visibleCount()}</button>` +
     `<button class="chip" data-filter="fav" aria-pressed="${state.onlyFav}">★ Favoriter</button>` +
     GENRES.map((g) => `<button class="chip" data-genre="${g.id}" aria-pressed="${state.genre === g.id}">${g.label}</button>`).join('');
 }
@@ -356,8 +425,8 @@ document.addEventListener('click', (e) => {
   const f = e.target.closest('[data-filter]');
   if (f) {
     if (f.dataset.filter === 'fav') state.onlyFav = !state.onlyFav;
-    else { state.allCh = !state.allCh; state.onlyFav = false; }
-    store.set('onlyFav', state.onlyFav); store.set('allCh', state.allCh);
+    else return openPicker();
+    store.set('onlyFav', state.onlyFav);
     return render();
   }
   const atb = e.target.closest('[data-at]');
