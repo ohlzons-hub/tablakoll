@@ -249,7 +249,7 @@ function renderClock() {
       </div>
       <div class="selrow">
         <label>Visa<select id="clkmode">${opt('from', 'Startar från kl.', clk.mode)}${opt('at', 'Pågår kl.', clk.mode)}</select></label>
-        <label>Tid<span class="timewrap"><input id="attime" type="time" step="300" value="${hhmm}"><button type="button" class="mini" data-at="nu"${state.at ? '' : ' disabled'}>Rensa</button></span></label>
+        <label>Tid<span class="timewrap"><input id="attime" type="time" step="300" value="${hhmm}"><button type="button" class="mini" data-at="nu">Rensa</button></span></label>
         <label>Dag<select id="atday">${availableDays().map((k) => opt(k, dayLabel(k), at.day)).join('')}</select></label>
         <label>Kanal<select id="clkch">${opt('', 'Mina valda kanaler', clk.ch)}${opt('*', 'Alla kanaler', clk.ch)}${fav.length ? opt('fav', 'Mina favoriter', clk.ch) : ''}${all.map((c) => opt(c.id, c.name, clk.ch)).join('')}</select></label>
         <label>Programtyp<select id="clktyp">${CLOCK_TYPES.map(([v, l]) => opt(v, l, clk.typ)).join('')}</select></label>
