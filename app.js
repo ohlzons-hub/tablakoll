@@ -350,7 +350,10 @@ function renderFilters() {
   $('#filters').innerHTML =
     `<button class="chip" data-filter="pick" aria-haspopup="dialog">Kanaler · ${visibleCount()}</button>` +
     `<button class="chip" data-filter="fav" aria-pressed="${state.onlyFav}">★ Favoriter</button>` +
-    GENRES.map((g) => `<button class="chip" data-genre="${g.id}" aria-pressed="${state.genre === g.id}">${g.label}</button>`).join('');
+    `<label class="sr" for="genresel">Kategori</label><select id="genresel" class="genresel${state.genre ? ' on' : ''}">` +
+    `<option value="">Kategori</option>` +
+    GENRES.map((g) => `<option value="${g.id}"${state.genre === g.id ? ' selected' : ''}>${g.label.replace('● ', '')}</option>`).join('') +
+    `</select>`;
 }
 
 function updateSavedTab() {
@@ -644,6 +647,7 @@ document.addEventListener('click', (e) => {
   if (g) { state.genre = state.genre === g.dataset.genre ? null : g.dataset.genre; return render(); }
 });
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'genresel') { state.genre = e.target.value || null; render(); return; }
   if (e.target.id === 'chsel') setChannel(e.target.value);
   if (e.target.id === 'attime' && e.target.value) {
     const [h, m] = e.target.value.split(':').map(Number);
