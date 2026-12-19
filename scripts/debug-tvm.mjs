@@ -5,7 +5,7 @@ for (const url of ['https://www.tvmatchen.nu/fotboll/premier-league/', 'https://
   const keys = new Set();
   for (const m of flight.matchAll(/"([a-zA-Z_]{3,40})":/g)) if (/stand|table|rank|position|point|played|tabell|group/i.test(m[1])) keys.add(m[1]);
   console.log('KEYS ' + url + ' ' + [...keys].join(','));
-  for (const k of ['"standings"', '"table"', '"position"', '"points"']) {
+  for (const k of ['"standingsData"', '"games_played"']) {
     const i = flight.indexOf(k);
     if (i > 0) { console.log('AT ' + k + ' ' + flight.slice(i - 300, i + 1200).replace(/\s+/g, ' ')); break; }
   }
