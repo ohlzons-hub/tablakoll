@@ -342,7 +342,7 @@ function openProgram(p, ch) {
   const live = p.s <= t && p.e > t;
   $('#dlg-body').innerHTML = `${p.i ? `<img class="dlg-img" alt="" src="${esc(p.i)}">` : '<div class="noimg"></div>'}
     <div class="dlg-txt">
-      <h3 id="dlg-title">${esc(p.t)}</h3>${p.lv ? '<p class="flagline"><span class="flag lv">Direktsändning</span></p>' : p.rp ? '<p class="flagline"><span class="flag rp">Repris</span></p>' : ''}
+      <h3 id="dlg-title">${esc(p.t)}</h3><p class="flagline">${p.lv ? '<span class="flag lv">Direktsändning</span>' : p.rp ? '<span class="flag rp">Repris</span>' : '<span class="flag nk">Ingen uppgift om direkt eller repris</span>'}</p>
       <p class="m">${esc(ch.name)} · ${esc(cap(fmtLong.format(p.s * 1000)))} · ${esc(meta(p))}${live ? ' <span class="badge">Sänds nu</span>' : ''}</p>
       ${p.d ? `<p>${esc(p.d)}</p>` : '<p class="m">Ingen beskrivning finns.</p>'}
       <div class="tags">${(p.g || []).map((g) => `<span>${esc(g)}</span>`).join('')}${p.y ? `<span>${esc(p.y)}</span>` : ''}</div>

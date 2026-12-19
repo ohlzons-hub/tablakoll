@@ -103,7 +103,15 @@ for (const p of allProgs) {
   const earlier = key && firstSeen.has(key) && p.s - firstSeen.get(key) > 3 * 3600;
   if (key && !firstSeen.has(key)) firstSeen.set(key, p.s);
   if (/\brepris\b|\(r\)/i.test(p.t + ' ' + (p.d || ''))) { p.rp = 1; continue; }
-  if (!isSportEvent(p)) { if (earlier) p.rp = 1; continue; }
+  if (!isSportEvent(p)) {
+    const year = +stockholmDate(new Date(p.s * 1000)).slice(0, 4);
+    const film = (p.g || []).some((g) => /film/i.test(g));
+    if (earlier) p.rp = 1;
+    else if (p.y && p.y < year && !film) p.rp = 1; // produktionsår före i år
+    else if (/direktsän|sänds direkt|direkt från|live från|sänds live/i.test(p.d || '')) p.lv = 1;
+    else if (LIVE_CH.test(p.ch) && /^(Rapport|Aktuellt|Nyheterna|TV4Nyheterna|Nyhetsmorgon|Morgonstudion|Sportnytt|Kulturnyheterna|Lokala nyheter|Nyheter)\b/i.test(p.t)) p.lv = 1;
+    continue;
+  }
   const ev = eventDay(p);
   const bd = dayNum(...stockholmDate(new Date(p.s * 1000)).split('-').map(Number));
   const h = hourSthlm(p.s);
