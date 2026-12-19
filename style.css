@@ -179,6 +179,10 @@ h2{font-weight:800;font-stretch:110%;font-size:clamp(26px,4vw,40px);line-height:
 /* Dialog */
 dialog{border:0;max-height:calc(100dvh - 24px);overflow:auto;border-radius:18px;padding:0;max-width:min(560px,calc(100vw - 24px));width:100%;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0008}
 dialog::backdrop{background:#0009}
+/* Rutan ska alltid ligga mitt i det synliga fönstret, oavsett hur långt ner man scrollat (iOS). */
+dialog[open]{position:fixed;inset:0;margin:auto;height:fit-content}
+.picker[open]{height:min(780px,calc(100dvh - 24px))}
+html:has(dialog[open]){overflow:hidden}
 .dlg-close{position:absolute;right:8px;top:8px;margin:0}
 .dlg-close button{width:44px;height:44px;border-radius:50%;border:0;background:#101018cc;color:#fff;font-size:26px;cursor:pointer;line-height:1}
 .dlg-img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:var(--card2)}

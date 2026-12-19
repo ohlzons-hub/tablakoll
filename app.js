@@ -117,7 +117,7 @@ function setVisible(ids) {
 function openPicker() {
   $('#chq').value = '';
   renderPicker();
-  $('#chdlg').showModal();
+  showDlg('#chdlg');
 }
 $('#chdlg').addEventListener('change', (e) => {
   if (e.target.type !== 'checkbox') return;
@@ -380,6 +380,13 @@ function render({ keepScroll = false } = {}) {
   if (keepScroll) scrollTo(0, y);
 }
 
+// Öppnar en ruta mitt på skärmen där man är, med innehållet scrollat till början.
+function showDlg(sel = '#dlg') {
+  const d = $(sel);
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+}
+
 // ---------- Matcher ----------
 // data/matches.json kommer från TVmatchen (se scripts/fetch-matches.mjs).
 const mstate = { data: null, loading: false, league: store.get('mLeague', ''), mine: store.get('mMine', false) };
@@ -446,7 +453,7 @@ function openMatch(m) {
       ${p.e > t ? calBlock() : ''}
     </div>`;
   if (p.e > t) wireCal(p, { name: m.ch[0]?.n || m.lg });
-  $('#dlg').showModal();
+  showDlg();
 }
 
 document.addEventListener('submit', (e) => {
@@ -477,7 +484,7 @@ function openProgram(p, ch) {
   if (p.e > t) wireCal(p, ch);
   const img = $('#dlg-body img');
   if (img) img.onerror = () => img.remove();
-  $('#dlg').showModal();
+  showDlg();
 }
 
 // ---------- Play-länkar ----------
