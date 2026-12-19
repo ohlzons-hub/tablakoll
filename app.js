@@ -28,6 +28,7 @@ function stockholmTs(key, h, m = 0) {
 }
 
 const GENRES = [
+  { id: 'live', label: '● Direktsänd sport', test: (p) => p.lv === 1 },
   { id: 'film', label: 'Film', keys: ['film'] },
   { id: 'sport', label: 'Sport', keys: ['sport', 'fotboll', 'hockey', 'ishockey', 'golf', 'tennis', 'motor', 'handboll', 'skid'] },
   { id: 'serier', label: 'Serier', keys: ['serie', 'drama', 'komedi', 'thriller', 'deckare', 'kriminal'] },
@@ -61,13 +62,14 @@ const state = {
 const progMatchesGenre = (p, g) => {
   if (!g) return true;
   const def = GENRES.find((x) => x.id === g);
+  if (def.test) return def.test(p);
   const hay = ((p.g || []).join(' ') + ' ' + (p.t || '')).toLowerCase();
   return def.keys.some((k) => hay.includes(k));
 };
 const channels = () => {
   let list = state.data?.channels || [];
   if (state.onlyFav) return list.filter((c) => state.favs.has(c.id));
-  if (!state.allCh) {
+  if (!state.allCh && state.genre !== 'live') {
     const pop = list.filter((c) => POPULAR.includes(c.id) || state.favs.has(c.id));
     if (pop.length) list = pop;
   }
@@ -84,6 +86,8 @@ const meta = (p) => {
   if (p.sn || p.ep) bits.push([p.sn && `S${p.sn}`, p.ep && `A${p.ep}`].filter(Boolean).join(' '));
   return bits.join(' · ');
 };
+// Märkning för direktsändning och repris (bedöms när tablån hämtas).
+const flag = (p) => (p.lv ? '<span class="flag lv">Direkt</span>' : p.rp ? '<span class="flag rp">Repris</span>' : '');
 const starSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4l-5.5 2.9 1-6.2L3 9.7l6.2-.9z"/></svg>';
 const starBtn = (ch) =>
   `<button class="star" data-fav="${esc(ch.id)}" aria-pressed="${state.favs.has(ch.id)}" aria-label="${state.favs.has(ch.id) ? 'Ta bort' : 'Lägg till'} ${esc(ch.name)} som favorit">${starSvg}</button>`;
@@ -138,7 +142,7 @@ function renderNow() {
       ${rows.length ? `<section class="hits">${rows.map(([p, ch]) => {
         const live = p.s <= real && p.e > real, running = p.s <= t;
         return `<button class="row${live ? ' live' : ''}" data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time>
-          <span><span class="c">${esc(ch.name)}${running && at ? ' · pågår' : ''}</span><span class="t">${esc(p.t)}${live ? '<span class="badge">Nu</span>' : ''}</span></span>
+          <span><span class="c">${esc(ch.name)}${running && at ? ' · pågår' : ''}</span><span class="t">${esc(p.t)}${flag(p)}${live ? '<span class="badge">Nu</span>' : ''}</span></span>
           <span class="g">${esc((p.g || [])[0] || '')}</span></button>`;
       }).join('')}</section>` : emptyMsg()}`;
   }
@@ -151,11 +155,11 @@ function renderNow() {
     const pct = cur ? Math.min(100, Math.max(0, ((t - cur.s) / (cur.e - cur.s)) * 100)) : 0;
     return `<article class="ch">
       <div class="ch-head"><a class="ch-name" href="#tabla-${esc(ch.id)}">${esc(ch.name)}</a>${starBtn(ch)}</div>
-      ${cur ? `<button class="cur" data-p="${pref(cur, ch)}"><span class="t">${esc(cur.t)}</span>
+      ${cur ? `<button class="cur" data-p="${pref(cur, ch)}"><span class="t">${esc(cur.t)}${flag(cur)}</span>
         <span class="m">${esc(hm(cur.s))}–${esc(hm(cur.e))} · ${Math.max(1, Math.round((cur.e - t) / 60))} min kvar${at ? ' då' : ''}</span>
         <div class="prog" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Hur långt programmet har kommit"><i style="width:${pct.toFixed(1)}%"></i></div></button>`
         : `<p class="empty">Inget program ${at ? 'då' : 'just nu'}</p>`}
-      ${upcoming.length ? `<ul class="next">${upcoming.map((p) => `<li><button data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time><span>${esc(p.t)}</span></button></li>`).join('')}</ul>` : ''}
+      ${upcoming.length ? `<ul class="next">${upcoming.map((p) => `<li><button data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time><span>${esc(p.t)}${flag(p)}</span></button></li>`).join('')}</ul>` : ''}
     </article>`;
   }).join('');
   return `<h2>${title}</h2><p class="sub">${sub}</p>${controls}
@@ -187,7 +191,7 @@ function renderTabla() {
     const live = p.s <= t && p.e > t, past = p.e <= t;
     return `<button class="row${live ? ' live' : past ? ' past' : ''}" data-p="${pref(p, ch)}"${live ? ' id="live"' : ''}>
       <time>${esc(hm(p.s))}</time>
-      <span><span class="t">${esc(p.t)}${live ? '<span class="badge">Nu</span>' : ''}</span>${p.d ? `<span class="d">${esc(p.d)}</span>` : ''}</span>
+      <span><span class="t">${esc(p.t)}${flag(p)}${live ? '<span class="badge">Nu</span>' : ''}</span>${p.d ? `<span class="d">${esc(p.d)}</span>` : ''}</span>
       <span class="g">${esc((p.g || [])[0] || '')}</span></button>`;
   }).join('');
   return `<h2>Tablå</h2><p class="sub">Välj kanal och dag. Pågående program är markerat.</p>
@@ -212,7 +216,7 @@ function renderTonight() {
     const progs = ch.programs.filter((p) => p.e > from && p.s < to && progMatchesGenre(p, state.genre));
     if (!progs.length) return '';
     return `<article class="ch"><div class="ch-head"><a class="ch-name" href="#tabla-${esc(ch.id)}">${esc(ch.name)}</a>${starBtn(ch)}</div>
-      <ul class="next">${progs.map((p) => `<li><button data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time><span>${esc(p.t)}</span></button></li>`).join('')}</ul></article>`;
+      <ul class="next">${progs.map((p) => `<li><button data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time><span>${esc(p.t)}${flag(p)}</span></button></li>`).join('')}</ul></article>`;
   }).join('');
   return `<h2>I kväll</h2><p class="sub">Det som går mellan 19.30 och 23.30, ${esc(fmtLong.format(Date.now()))}.</p>
     <div class="tonight">${cards || emptyMsg()}</div>`;
@@ -234,7 +238,7 @@ function renderSearch() {
     ${shown.length ? `<section class="hits">${shown.map(([p, ch]) => {
       const live = p.s <= t;
       return `<button class="row${live ? ' live' : ''}" data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time>
-        <span><span class="c">${esc(ch.name)} · ${esc(cap(fmtWeek.format(p.s * 1000)))} ${esc(fmtDm.format(p.s * 1000))}</span><span class="t">${esc(p.t)}${live ? '<span class="badge">Nu</span>' : ''}</span>${p.d ? `<span class="d">${esc(p.d)}</span>` : ''}</span>
+        <span><span class="c">${esc(ch.name)} · ${esc(cap(fmtWeek.format(p.s * 1000)))} ${esc(fmtDm.format(p.s * 1000))}</span><span class="t">${esc(p.t)}${flag(p)}${live ? '<span class="badge">Nu</span>' : ''}</span>${p.d ? `<span class="d">${esc(p.d)}</span>` : ''}</span>
         <span class="g">${esc((p.g || [])[0] || '')}</span></button>`;
     }).join('')}</section>` : ''}`;
 }
@@ -269,7 +273,7 @@ function openProgram(p, ch) {
   const live = p.s <= t && p.e > t;
   $('#dlg-body').innerHTML = `${p.i ? `<img class="dlg-img" alt="" src="${esc(p.i)}">` : '<div class="noimg"></div>'}
     <div class="dlg-txt">
-      <h3 id="dlg-title">${esc(p.t)}</h3>
+      <h3 id="dlg-title">${esc(p.t)}</h3>${p.lv ? '<p class="flagline"><span class="flag lv">Direktsändning</span></p>' : p.rp ? '<p class="flagline"><span class="flag rp">Repris</span></p>' : ''}
       <p class="m">${esc(ch.name)} · ${esc(cap(fmtLong.format(p.s * 1000)))} · ${esc(meta(p))}${live ? ' <span class="badge">Sänds nu</span>' : ''}</p>
       ${p.d ? `<p>${esc(p.d)}</p>` : '<p class="m">Ingen beskrivning finns.</p>'}
       <div class="tags">${(p.g || []).map((g) => `<span>${esc(g)}</span>`).join('')}${p.y ? `<span>${esc(p.y)}</span>` : ''}</div>

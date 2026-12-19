@@ -111,13 +111,11 @@ for (const p of allProgs) {
     if (ev === bd || (ev === bd - 1 && h < 9)) p.lv = 1;
     else if (ev < bd) p.rp = 1;
   } else if (earlier) p.rp = 1;
-  else if (/direktsänd|direkt från|live från|sänds live/i.test(p.d || '') || (h >= 9 && LIVE_CH.test(p.ch))) p.lv = 1;
+  else if (/direktsänd|direkt från|live från|sänds live/i.test(p.d || '') || (h >= 11 && LIVE_CH.test(p.ch))) p.lv = 1;
 }
 for (const p of allProgs) delete p.ch;
 const nLive = allProgs.filter((p) => p.lv).length, nRep = allProgs.filter((p) => p.rp).length;
 console.log(`Direkt: ${nLive}, repriser: ${nRep}`);
-for (const c of list) for (const p of c.programs) if (p.lv && Math.random() < 0.08) console.log(`  DIREKT ${c.name} ${stockholmDate(new Date(p.s * 1000))} ${hourSthlm(p.s)} ${p.t}`);
-for (const c of list) for (const p of c.programs) if (p.rp && isSportEvent(p) && Math.random() < 0.08) console.log(`  REPRIS ${c.name} ${stockholmDate(new Date(p.s * 1000))} ${hourSthlm(p.s)} ${p.t}`);
 
 // En fil per dag (efter programmets starttid i svensk tid) och ett index.
 await rm('data', { recursive: true, force: true });
