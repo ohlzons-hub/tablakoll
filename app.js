@@ -760,7 +760,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
   }).catch(() => {});
   // När en ny version tar över laddas sidan om en gång, så att nya flikar och funktioner syns direkt.
-  let reloaded = false;
+  let reloaded = !navigator.serviceWorker.controller; // första besöket: ingen omladdning
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
 }
 }
