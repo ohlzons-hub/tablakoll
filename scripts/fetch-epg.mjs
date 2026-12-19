@@ -148,7 +148,6 @@ for (const c of list) {
   }
 }
 console.log(`Lag hittade för ${teams} sändningar`);
-for (const c of list) for (const p of c.programs) if (/serie a|shl|premier league/i.test(p.t) && p.s > Date.now() / 1000 && p.s < Date.now() / 1000 + 86400) console.log(`  ${c.name} ${p.t} -> ${p.mt || '(inga lag)'}`);
 
 // ---- Direkt eller repris? ----
 // Tablån har ingen egen live-flagga, så det avgörs utifrån texten:
