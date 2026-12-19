@@ -322,6 +322,11 @@ function renderFilters() {
     GENRES.map((g) => `<button class="chip" data-genre="${g.id}" aria-pressed="${state.genre === g.id}">${g.label}</button>`).join('');
 }
 
+function updateSavedTab() {
+  const n = saved().filter((x) => x.e > nowSec()).length;
+  const a = document.querySelector('.tabs a[data-view=sparat]');
+  if (a) a.textContent = n ? `Sparat · ${n}` : 'Sparat';
+}
 function render({ keepScroll = false } = {}) {
   if (!state.data) return;
   reg = [];
@@ -330,9 +335,10 @@ function render({ keepScroll = false } = {}) {
     if (!state.q && a.dataset.view === state.view) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  const html = state.q ? renderSearch() : state.view === 'tabla' ? renderTabla() : state.view === 'ikvall' ? renderTonight() : state.view === 'matcher' ? renderMatches() : renderNow();
+  const html = state.q ? renderSearch() : state.view === 'tabla' ? renderTabla() : state.view === 'ikvall' ? renderTonight() : state.view === 'matcher' ? renderMatches() : state.view === 'sparat' ? renderSaved() : renderNow();
   $('#view').innerHTML = html;
   renderFilters();
+  updateSavedTab();
   if (keepScroll) scrollTo(0, y);
 }
 
@@ -397,7 +403,8 @@ function openMatch(m) {
       <p class="m">${esc(cap(fmtLong.format(m.t * 1000)))} · ${esc(hm(m.t))}${m.v ? ' · ' + esc(m.v) : ''}</p>
       <p><b>Visas på</b></p>
       <div class="tags">${m.ch.length ? m.ch.map((c) => `<span>${esc(c.n)}${c.s ? ' (stream)' : ''}</span>`).join('') : '<span>Kanal ej klar</span>'}</div>
-      <p><a href="https://www.tvmatchen.nu/match/${encodeURIComponent(m.url)}" target="_blank" rel="noopener">Matchsida hos TVmatchen ↗</a></p>
+      ${tableBlock(m)}
+      <div class="acts">${saveBtn(matchItem(m))}<a class="btn2" href="https://www.tvmatchen.nu/match/${encodeURIComponent(m.url)}" target="_blank" rel="noopener">Matchsida hos TVmatchen ↗</a></div>
       ${p.e > t ? calBlock() : ''}
     </div>`;
   if (p.e > t) wireCal(p, { name: m.ch[0]?.n || m.lg });
@@ -422,12 +429,79 @@ function openProgram(p, ch) {
       <p class="m">${esc(ch.name)} · ${esc(cap(fmtLong.format(p.s * 1000)))} · ${esc(meta(p))}${live ? ' <span class="badge">Sänds nu</span>' : ''}</p>
       ${p.d ? `<p>${esc(p.d)}</p>` : '<p class="m">Ingen beskrivning finns.</p>'}
       <div class="tags">${(p.g || []).map((g) => `<span>${esc(g)}</span>`).join('')}${p.y ? `<span>${esc(p.y)}</span>` : ''}</div>
+      <div class="acts">${saveBtn(progItem(p, ch))}${playLink(p, ch)}</div>
       ${p.e > t ? calBlock() : ''}
     </div>`;
   if (p.e > t) wireCal(p, ch);
   const img = $('#dlg-body img');
   if (img) img.onerror = () => img.remove();
   $('#dlg').showModal();
+}
+
+// ---------- Play-länkar ----------
+// Sök på kanalens playtjänst. Titeln kortas till seriens namn (före kolon).
+const PLAY = [
+  [/^SVT|^Kunskapskanalen$/i, 'SVT Play', (q) => 'https://www.svtplay.se/sok?q=' + encodeURIComponent(q)],
+  [/^TV4|^Sjuan$|^TV12$/i, 'TV4 Play', (q) => 'https://www.tv4play.se/sok?q=' + encodeURIComponent(q)],
+];
+function playLink(p, ch) {
+  const hit = PLAY.find(([re]) => re.test(ch.name));
+  if (!hit) return '';
+  const q = (p.t || '').split(/:\s/)[0].trim();
+  return `<a class="btn2" href="${esc(hit[2](q))}" target="_blank" rel="noopener">Se på ${hit[1]} ↗</a>`;
+}
+
+// ---------- Tabelläge ----------
+function tableBlock(m) {
+  const groups = mstate.data?.tables?.[m.lg];
+  if (!groups) return '';
+  const g = groups.find((x) => x.t.some((r) => r[1] === m.h || r[1] === m.a)) || groups[0];
+  const rows = g.t.filter((r) => r[1] === m.h || r[1] === m.a);
+  if (!rows.length) return '';
+  const tr = (r) => `<tr${r[1] === m.h || r[1] === m.a ? ' class="hl"' : ''}><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[4])}</td><td><b>${esc(r[3])}</b></td></tr>`;
+  const head = '<thead><tr><th>#</th><th>Lag</th><th>S</th><th>+/-</th><th>P</th></tr></thead>';
+  return `<table class="stand"><caption>Tabelläge${g.g ? ' · ' + esc(g.g) : ''}</caption>${head}<tbody>${rows.map(tr).join('')}</tbody></table>
+    <details class="fulltab"><summary>Visa hela tabellen</summary><table class="stand">${head}<tbody>${g.t.map(tr).join('')}</tbody></table></details>`;
+}
+
+// ---------- Sparat ----------
+// Sparade sändningar ligger i webbläsaren. Program och matcher sparas med det som behövs för att visa dem igen.
+const saved = () => store.get('saved', []);
+const progItem = (p, ch) => ({ k: `p-${ch.id || ch.name}-${p.s}`, kind: 'p', t: p.t, s: p.s, e: p.e, ch: ch.name, d: p.d, lv: p.lv, rp: p.rp, i: p.i });
+const matchItem = (m) => ({ k: `m-${m.id}`, kind: 'm', mid: m.id, t: `${m.h} – ${m.a}`, s: m.t, e: m.t + matchLen(m), ch: m.ch.map((c) => c.n).join(', '), d: m.lg });
+const isSaved = (k) => saved().some((x) => x.k === k);
+function saveBtn(item) {
+  const on = isSaved(item.k);
+  return `<button class="btn2 save" data-save='${esc(JSON.stringify(item))}' aria-pressed="${on}">${on ? '★ Sparad' : '☆ Spara sändning'}</button>`;
+}
+function toggleSave(item) {
+  const list = saved();
+  store.set('saved', isSaved(item.k) ? list.filter((x) => x.k !== item.k) : [...list, item].sort((a, b) => a.s - b.s));
+}
+function renderSaved() {
+  const t = nowSec();
+  const list = saved().filter((x) => x.e > t - 3600);
+  if (list.some((x) => x.kind === 'm')) loadMatches();
+  if (list.length !== saved().length) store.set('saved', list);
+  const head = '<h2>Sparat</h2><p class="sub">Program och matcher du har sparat. De försvinner av sig själva när de har sänts.</p>';
+  if (!list.length) return head + '<p class="status">Inget sparat än. Öppna ett program eller en match och tryck på Spara sändning.</p>';
+  let html = '', last = '';
+  list.forEach((x, n) => {
+    const k = dayKey(x.s);
+    if (k !== last) { html += `${last ? '</section>' : ''}<h3 class="mday">${esc(cap(fmtLong.format(x.s * 1000)))}</h3><section class="hits">`; last = k; }
+    const live = x.s <= t && x.e > t;
+    html += `<button class="row${live ? ' live' : ''}" data-saved="${n}"><time>${esc(hm(x.s))}</time>
+      <span><span class="c">${esc(x.ch)}${x.kind === 'm' ? ' · ' + esc(x.d) : ''}</span><span class="t">${esc(x.t)}${flag(x)}${live ? '<span class="badge">Nu</span>' : ''}</span></span>
+      <span class="g">${x.kind === 'm' ? 'Match' : ''}</span></button>`;
+  });
+  return head + html + '</section>';
+}
+function openSaved(x) {
+  if (x.kind === 'm') {
+    const m = mstate.data?.matches.find((y) => y.id === x.mid);
+    if (m) return openMatch(m);
+  }
+  openProgram({ t: x.t, s: x.s, e: x.e, d: x.d, lv: x.lv, rp: x.rp, i: x.i }, { name: x.ch });
 }
 
 // ---------- Kalender ----------
@@ -505,6 +579,17 @@ document.addEventListener('click', (e) => {
     store.set('onlyFav', state.onlyFav);
     return render();
   }
+  const sv = e.target.closest('[data-save]');
+  if (sv) {
+    toggleSave(JSON.parse(sv.dataset.save));
+    const on = isSaved(JSON.parse(sv.dataset.save).k);
+    sv.setAttribute('aria-pressed', on); sv.textContent = on ? '★ Sparad' : '☆ Spara sändning';
+    updateSavedTab();
+    if (state.view === 'sparat') render({ keepScroll: true });
+    return;
+  }
+  const sd = e.target.closest('[data-saved]');
+  if (sd) { const x = saved().filter((y) => y.e > nowSec() - 3600)[+sd.dataset.saved]; if (x) openSaved(x); return; }
   const mb = e.target.closest('[data-m]');
   if (mb) { const m = mstate.data.matches.find((x) => String(x.id) === mb.dataset.m); if (m) openMatch(m); return; }
   const lg = e.target.closest('[data-lg]');
@@ -563,7 +648,7 @@ function route() {
     state.view = 'tabla';
     const id = h.split('-')[1];
     if (id) { state.channel = id; store.set('channel', id); }
-  } else state.view = h === 'ikvall' ? 'ikvall' : h === 'matcher' ? 'matcher' : 'nu';
+  } else state.view = h === 'ikvall' ? 'ikvall' : h === 'matcher' ? 'matcher' : h === 'sparat' ? 'sparat' : 'nu';
   if (state.q) { state.q = ''; $('#q').value = ''; }
   render();
   if (state.view === 'tabla') scrollToLive(); else scrollTo(0, 0);

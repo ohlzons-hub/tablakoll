@@ -29,8 +29,8 @@ a{color:inherit}
 .logo{display:flex;align-items:center;gap:10px;font-weight:900;font-stretch:115%;font-size:26px;letter-spacing:-.01em;text-decoration:none}
 .logo svg{width:30px;height:30px;fill:var(--acc);stroke:#f2f1ee;stroke-width:2;stroke-linecap:round}
 .logo svg path{fill:none}
-.tabs{display:flex;gap:4px;background:#1f1f2e;border-radius:999px;padding:4px}
-.tabs a{text-decoration:none;padding:8px 16px;border-radius:999px;font-weight:600;font-size:15px;min-height:40px;display:flex;align-items:center}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;max-width:100%;background:#1f1f2e;border-radius:999px;padding:4px}
+.tabs a{flex:none;text-decoration:none;padding:8px 16px;border-radius:999px;font-weight:600;font-size:15px;min-height:40px;display:flex;align-items:center}
 .tabs a[aria-current=page]{background:var(--acc);color:var(--acc-ink)}
 .tools{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;align-items:center}
 .search{flex:1 1 280px;display:flex;align-items:center;gap:8px;background:#1f1f2e;border-radius:12px;padding:0 12px;min-height:44px}
@@ -149,6 +149,18 @@ h2{font-weight:800;font-stretch:110%;font-size:clamp(26px,4vw,40px);line-height:
 .addteam{display:flex;gap:6px}
 .addteam input{min-height:40px;font-size:16px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 14px;width:170px}
 .src{margin-top:16px}
+
+/* Programruta: knappar och tabell */
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btn2{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card2);font-weight:700;font-size:15px;text-decoration:none;cursor:pointer;color:var(--ink)}
+.btn2.save[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stand{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px;font-variant-numeric:tabular-nums}
+.stand caption{text-align:left;font-weight:800;font-size:15px;padding-bottom:6px}
+.stand th,.stand td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:right}
+.stand th:nth-child(2),.stand td:nth-child(2){text-align:left;width:100%}
+.stand th{color:var(--mute);font-weight:600;font-size:13px}
+.stand tr.hl td{background:var(--now);font-weight:700}
+.fulltab summary{cursor:pointer;margin-top:10px;font-weight:700;color:var(--acc);min-height:32px}
 
 /* Dialog */
 dialog{border:0;max-height:calc(100dvh - 24px);overflow:auto;border-radius:18px;padding:0;max-width:min(560px,calc(100vw - 24px));width:100%;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0008}
