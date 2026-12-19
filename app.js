@@ -330,11 +330,87 @@ function render({ keepScroll = false } = {}) {
     if (!state.q && a.dataset.view === state.view) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  const html = state.q ? renderSearch() : state.view === 'tabla' ? renderTabla() : state.view === 'ikvall' ? renderTonight() : renderNow();
+  const html = state.q ? renderSearch() : state.view === 'tabla' ? renderTabla() : state.view === 'ikvall' ? renderTonight() : state.view === 'matcher' ? renderMatches() : renderNow();
   $('#view').innerHTML = html;
   renderFilters();
   if (keepScroll) scrollTo(0, y);
 }
+
+// ---------- Matcher ----------
+// data/matches.json kommer från TVmatchen (se scripts/fetch-matches.mjs).
+const mstate = { data: null, loading: false, league: store.get('mLeague', ''), mine: store.get('mMine', false) };
+const myTeams = () => store.get('teams', ['Hammarby', 'Arsenal']);
+const isMine = (team) => myTeams().some((t) => team.toLowerCase().includes(t.toLowerCase()));
+function loadMatches() {
+  if (mstate.data || mstate.loading) return;
+  mstate.loading = true;
+  fetchJson('matches.json').then((d) => { mstate.data = d; }, () => { mstate.data = { matches: [], failed: true }; })
+    .finally(() => { mstate.loading = false; render({ keepScroll: true }); });
+}
+const matchLen = (m) => (/hockey/i.test(m.sp) ? 2.5 : 2) * 3600;
+const matchLive = (m) => m.st === 'inprogress' || (m.t <= nowSec() && nowSec() < m.t + matchLen(m) && m.st !== 'finished');
+
+function renderMatches() {
+  loadMatches();
+  const head = '<h2>Matcher</h2><p class="sub">Spelschema med TV-kanaler och streaming. Tryck på en match för detaljer och kalender.</p>';
+  if (!mstate.data) return head + '<p class="status">Hämtar matcher …</p>';
+  const all = mstate.data.matches.filter((m) => m.t + matchLen(m) > nowSec());
+  const leagues = [...new Set(all.map((m) => m.lg))];
+  let list = all;
+  if (mstate.league) list = list.filter((m) => m.lg === mstate.league);
+  if (mstate.mine) list = list.filter((m) => isMine(m.h) || isMine(m.a));
+  if (state.genre === 'live') list = list.filter(matchLive);
+  const teams = myTeams();
+  const controls = `<div class="when">
+      <div class="chips light" role="group" aria-label="Tävling">
+        <button class="chip" data-lg="" aria-pressed="${!mstate.league}">Alla</button>
+        ${leagues.map((l) => `<button class="chip" data-lg="${esc(l)}" aria-pressed="${mstate.league === l}">${esc(l)}</button>`).join('')}
+      </div>
+      <div class="chips light" role="group" aria-label="Mina lag">
+        <button class="chip" data-mine aria-pressed="${mstate.mine}">★ Mina lag</button>
+        ${teams.map((t) => `<span class="team">${esc(t)}<button data-rmteam="${esc(t)}" aria-label="Ta bort ${esc(t)}">×</button></span>`).join('')}
+        <form id="addteam" class="addteam"><label class="sr" for="teamq">Lägg till lag</label><input id="teamq" list="teamlist" placeholder="Lägg till lag" autocomplete="off"><button class="mini">Lägg till</button></form>
+        <datalist id="teamlist">${[...new Set(mstate.data.matches.flatMap((m) => [m.h, m.a]))].sort().map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
+      </div>
+    </div>`;
+  if (!list.length) return head + controls + `<p class="status">${mstate.data.failed ? 'Kunde inte hämta matcherna just nu.' : 'Inga kommande matcher för ditt val.'}</p>`;
+  let html = '', lastDay = '';
+  list.slice(0, 300).forEach((m) => {
+    const k = dayKey(m.t);
+    if (k !== lastDay) { html += `${lastDay ? '</section>' : ''}<h3 class="mday">${esc(cap(fmtLong.format(m.t * 1000)))}</h3><section class="hits">`; lastDay = k; }
+    const live = matchLive(m);
+    const team = (n) => isMine(n) ? `<b class="mine">★ ${esc(n)}</b>` : esc(n);
+    html += `<button class="row mrow${live ? ' live' : ''}" data-m="${m.id}"><time>${esc(hm(m.t))}</time>
+      <span><span class="c">${esc(m.lg)}</span><span class="t">${team(m.h)} – ${team(m.a)}${live ? `<span class="flag lv">Live${m.sc ? ' ' + esc(m.sc) : ''}</span>` : ''}</span>
+      <span class="chs">${m.ch.length ? m.ch.map((c) => `<span class="chp${c.s ? ' str' : ''}">${esc(c.n)}</span>`).join('') : '<span class="d">Kanal ej klar</span>'}</span></span></button>`;
+  });
+  return head + controls + html + '</section>' + `<p class="sub src">Spelschema från <a href="https://www.tvmatchen.nu/" target="_blank" rel="noopener">TVmatchen</a>. Kontrollera tider hos sändaren.</p>`;
+}
+
+function openMatch(m) {
+  const chs = m.ch.map((c) => c.n).join(', ') || 'Kanal ej klar';
+  const p = { t: `${m.h} – ${m.a}`, s: m.t, e: m.t + matchLen(m), d: `${m.lg}${m.v ? ', ' + m.v : ''}. Sänds på ${chs}.` };
+  const t = nowSec();
+  $('#dlg-body').innerHTML = `<div class="noimg"></div><div class="dlg-txt">
+      <h3 id="dlg-title">${esc(p.t)}</h3>
+      <p class="flagline">${matchLive(m) ? `<span class="flag lv">Pågår${m.sc ? ' · ' + esc(m.sc) : ''}</span>` : `<span class="flag nk">${esc(m.lg)}</span>`}</p>
+      <p class="m">${esc(cap(fmtLong.format(m.t * 1000)))} · ${esc(hm(m.t))}${m.v ? ' · ' + esc(m.v) : ''}</p>
+      <p><b>Visas på</b></p>
+      <div class="tags">${m.ch.length ? m.ch.map((c) => `<span>${esc(c.n)}${c.s ? ' (stream)' : ''}</span>`).join('') : '<span>Kanal ej klar</span>'}</div>
+      <p><a href="https://www.tvmatchen.nu/match/${encodeURIComponent(m.url)}" target="_blank" rel="noopener">Matchsida hos TVmatchen ↗</a></p>
+      ${p.e > t ? calBlock() : ''}
+    </div>`;
+  if (p.e > t) wireCal(p, { name: m.ch[0]?.n || m.lg });
+  $('#dlg').showModal();
+}
+
+document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'addteam') return;
+  e.preventDefault();
+  const v = $('#teamq').value.trim();
+  if (v && !myTeams().some((t) => t.toLowerCase() === v.toLowerCase())) store.set('teams', [...myTeams(), v]);
+  render({ keepScroll: true });
+});
 
 // ---------- Detaljer ----------
 function openProgram(p, ch) {
@@ -429,6 +505,13 @@ document.addEventListener('click', (e) => {
     store.set('onlyFav', state.onlyFav);
     return render();
   }
+  const mb = e.target.closest('[data-m]');
+  if (mb) { const m = mstate.data.matches.find((x) => String(x.id) === mb.dataset.m); if (m) openMatch(m); return; }
+  const lg = e.target.closest('[data-lg]');
+  if (lg) { mstate.league = lg.dataset.lg; store.set('mLeague', mstate.league); return render({ keepScroll: true }); }
+  if (e.target.closest('[data-mine]')) { mstate.mine = !mstate.mine; store.set('mMine', mstate.mine); return render({ keepScroll: true }); }
+  const rt = e.target.closest('[data-rmteam]');
+  if (rt) { store.set('teams', myTeams().filter((t) => t !== rt.dataset.rmteam)); return render({ keepScroll: true }); }
   const atb = e.target.closest('[data-at]');
   if (atb) {
     const v = atb.dataset.at;
@@ -480,12 +563,20 @@ function route() {
     state.view = 'tabla';
     const id = h.split('-')[1];
     if (id) { state.channel = id; store.set('channel', id); }
-  } else state.view = h === 'ikvall' ? 'ikvall' : 'nu';
+  } else state.view = h === 'ikvall' ? 'ikvall' : h === 'matcher' ? 'matcher' : 'nu';
   if (state.q) { state.q = ''; $('#q').value = ''; }
   render();
   if (state.view === 'tabla') scrollToLive(); else scrollTo(0, 0);
 }
 addEventListener('hashchange', route);
+
+// Loggan tar alltid tillbaka till startläget: Just nu, utan sökning, tid eller filter.
+$('.logo').addEventListener('click', (e) => {
+  e.preventDefault();
+  state.at = null; state.genre = null; state.onlyFav = false; store.set('onlyFav', false);
+  if (location.hash !== '#nu') history.pushState(null, '', '#nu');
+  route();
+});
 
 // ---------- Data ----------
 // index.json listar kanaler och dagar, varje dag ligger i en egen fil som hämtas vid behov.

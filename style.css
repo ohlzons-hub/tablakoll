@@ -137,6 +137,19 @@ h2{font-weight:800;font-stretch:110%;font-size:clamp(26px,4vw,40px);line-height:
 .pk-foot{margin:0;padding:12px 20px 16px;border-top:1px solid var(--line)}
 .pk-foot .btn{width:100%}
 
+/* Matcher */
+.mday{font-size:18px;font-weight:800;margin:22px 0 8px}
+.mrow .t{font-size:17px}
+.mine{color:var(--acc)}
+.chs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.chp{font-size:12px;font-weight:700;border-radius:6px;padding:2px 7px;background:var(--card2)}
+.chp.str{background:none;border:1px solid var(--line);font-weight:600}
+.team{display:inline-flex;align-items:center;gap:2px;border-radius:999px;background:var(--card2);padding:0 4px 0 12px;min-height:40px;font-size:14px;font-weight:600}
+.team button{border:0;background:none;width:32px;height:32px;font-size:18px;cursor:pointer;color:var(--mute)}
+.addteam{display:flex;gap:6px}
+.addteam input{min-height:40px;font-size:16px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 14px;width:170px}
+.src{margin-top:16px}
+
 /* Dialog */
 dialog{border:0;max-height:calc(100dvh - 24px);overflow:auto;border-radius:18px;padding:0;max-width:min(560px,calc(100vw - 24px));width:100%;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0008}
 dialog::backdrop{background:#0009}
