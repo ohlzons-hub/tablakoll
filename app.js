@@ -432,7 +432,7 @@ function openProgram(p, ch) {
       ${[p.ty, p.y, p.sn || p.ep ? [p.sn && `Säsong ${p.sn}`, p.ep && `avsnitt ${p.ep}`].filter(Boolean).join(', ') : ''].filter(Boolean).length ? `<p class="facts">${esc([p.ty, p.y, p.sn || p.ep ? [p.sn && `Säsong ${p.sn}`, p.ep && `avsnitt ${p.ep}`].filter(Boolean).join(', ') : ''].filter(Boolean).join(' · '))}</p>` : ''}
       ${p.ac?.length ? `<p class="who"><b>I rollerna</b> ${esc(p.ac.join(', '))}</p>` : ''}
       ${p.dr?.length ? `<p class="who"><b>Regi</b> ${esc(p.dr.join(', '))}</p>` : ''}
-      <div class="tags">${(p.g || []).map((g) => `<span>${esc(g)}</span>`).join('')}${p.y ? `<span>${esc(p.y)}</span>` : ''}</div>
+      <div class="tags">${(p.g || []).map((g) => `<span>${esc(g)}</span>`).join('')}</div>
       <div class="acts">${saveBtn(progItem(p, ch))}${playLink(p, ch)}</div>
       ${p.e > t ? calBlock() : ''}
     </div>`;
