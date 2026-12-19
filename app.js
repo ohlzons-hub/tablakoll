@@ -292,11 +292,11 @@ function calBlock() {
     <label for="remind">Påminnelse</label>
     <select id="remind">${REMIND.map(([m, l]) => `<option value="${m}"${m === r ? ' selected' : ''}>${l}</option>`).join('')}</select>
     <div class="cal-btns">
-      <a id="cal-ics" class="btn primary">Lägg till i kalendern</a>
       <a id="cal-google" class="btn" target="_blank" rel="noopener">Google Kalender</a>
+      <a id="cal-ics" class="btn">iPhone / Mac</a>
       <a id="cal-outlook" class="btn" target="_blank" rel="noopener">Outlook</a>
     </div>
-    <p class="hint">"Lägg till i kalendern" fungerar med iPhone-, Mac- och Outlook-kalendern.</p>
+    <p class="hint">Påminnelsen följer med till iPhone/Mac. Google och Outlook använder kalenderns egen påminnelse.</p>
   </div>`;
 }
 

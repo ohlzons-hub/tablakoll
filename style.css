@@ -127,9 +127,9 @@ dialog::backdrop{background:#0009}
 .cal{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);display:grid;gap:10px}
 .cal label{font-weight:700;font-size:15px}
 .cal select{min-height:44px;font-size:16px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 12px}
-.cal-btns{display:flex;flex-wrap:wrap;gap:8px}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card2);font-weight:700;font-size:15px;text-decoration:none;cursor:pointer}
-.btn.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);flex:1 1 100%}
+.cal-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.btn{display:flex;align-items:center;justify-content:center;text-align:center;min-height:52px;padding:6px 8px;border-radius:12px;background:var(--acc);color:var(--acc-ink);font-weight:700;font-size:15px;line-height:1.2;text-decoration:none;cursor:pointer}
+.btn:hover{filter:brightness(1.08)}
 .hint{margin:0;font-size:13px;color:var(--mute)}
 .foot{padding:24px 16px 40px;color:var(--mute);font-size:14px}
 .foot p{margin:4px 0}
