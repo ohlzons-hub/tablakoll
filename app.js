@@ -156,7 +156,7 @@ const meta = (p) => {
   return bits.join(' · ');
 };
 // Märkning för direktsändning och repris (bedöms när tablån hämtas).
-const flag = (p) => (p.lv ? '<span class="flag lv">Direkt</span>' : p.rp ? '<span class="flag rp">Repris</span>' : '');
+const flag = (p) => (p.lv ? '<span class="flag lv">Direkt</span>' : p.rp ? '<span class="flag rp">Repris</span>' : p.pr ? '<span class="flag pr">Premiär</span>' : '');
 const starSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4l-5.5 2.9 1-6.2L3 9.7l6.2-.9z"/></svg>';
 const starBtn = (ch) =>
   `<button class="star" data-fav="${esc(ch.id)}" aria-pressed="${state.favs.has(ch.id)}" aria-label="${state.favs.has(ch.id) ? 'Ta bort' : 'Lägg till'} ${esc(ch.name)} som favorit">${starSvg}</button>`;
@@ -425,9 +425,13 @@ function openProgram(p, ch) {
   const live = p.s <= t && p.e > t;
   $('#dlg-body').innerHTML = `${p.i ? `<img class="dlg-img" alt="" src="${esc(p.i)}">` : '<div class="noimg"></div>'}
     <div class="dlg-txt">
-      <h3 id="dlg-title">${esc(p.t)}</h3><p class="flagline">${p.lv ? '<span class="flag lv">Direktsändning</span>' : p.rp ? '<span class="flag rp">Repris</span>' : '<span class="flag nk">Ingen uppgift om direkt eller repris</span>'}</p>
+      <h3 id="dlg-title">${esc(p.t)}</h3>${p.et ? `<p class="ept">${esc(p.et)}</p>` : ''}
+      <p class="flagline">${p.lv ? '<span class="flag lv">Direktsändning</span>' : p.rp ? '<span class="flag rp">Repris</span>' : p.pr ? '<span class="flag pr">Premiär</span>' : '<span class="flag nk">Ingen uppgift om direkt eller repris</span>'}</p>
       <p class="m">${esc(ch.name)} · ${esc(cap(fmtLong.format(p.s * 1000)))} · ${esc(meta(p))}${live ? ' <span class="badge">Sänds nu</span>' : ''}</p>
-      ${p.d ? `<p>${esc(p.d)}</p>` : '<p class="m">Ingen beskrivning finns.</p>'}
+      ${p.ld || p.d ? `<p>${esc(p.ld || p.d)}</p>` : '<p class="m">Ingen beskrivning finns.</p>'}
+      ${[p.ty, p.y, p.sn || p.ep ? [p.sn && `Säsong ${p.sn}`, p.ep && `avsnitt ${p.ep}`].filter(Boolean).join(', ') : ''].filter(Boolean).length ? `<p class="facts">${esc([p.ty, p.y, p.sn || p.ep ? [p.sn && `Säsong ${p.sn}`, p.ep && `avsnitt ${p.ep}`].filter(Boolean).join(', ') : ''].filter(Boolean).join(' · '))}</p>` : ''}
+      ${p.ac?.length ? `<p class="who"><b>I rollerna</b> ${esc(p.ac.join(', '))}</p>` : ''}
+      ${p.dr?.length ? `<p class="who"><b>Regi</b> ${esc(p.dr.join(', '))}</p>` : ''}
       <div class="tags">${(p.g || []).map((g) => `<span>${esc(g)}</span>`).join('')}${p.y ? `<span>${esc(p.y)}</span>` : ''}</div>
       <div class="acts">${saveBtn(progItem(p, ch))}${playLink(p, ch)}</div>
       ${p.e > t ? calBlock() : ''}
@@ -467,7 +471,7 @@ function tableBlock(m) {
 // ---------- Sparat ----------
 // Sparade sändningar ligger i webbläsaren. Program och matcher sparas med det som behövs för att visa dem igen.
 const saved = () => store.get('saved', []);
-const progItem = (p, ch) => ({ k: `p-${ch.id || ch.name}-${p.s}`, kind: 'p', t: p.t, s: p.s, e: p.e, ch: ch.name, d: p.d, lv: p.lv, rp: p.rp, i: p.i });
+const progItem = (p, ch) => ({ k: `p-${ch.id || ch.name}-${p.s}`, kind: 'p', t: p.t, s: p.s, e: p.e, ch: ch.name, d: p.ld || p.d, lv: p.lv, rp: p.rp, pr: p.pr, i: p.i, et: p.et });
 const matchItem = (m) => ({ k: `m-${m.id}`, kind: 'm', mid: m.id, t: `${m.h} – ${m.a}`, s: m.t, e: m.t + matchLen(m), ch: m.ch.map((c) => c.n).join(', '), d: m.lg });
 const isSaved = (k) => saved().some((x) => x.k === k);
 function saveBtn(item) {
@@ -501,7 +505,7 @@ function openSaved(x) {
     const m = mstate.data?.matches.find((y) => y.id === x.mid);
     if (m) return openMatch(m);
   }
-  openProgram({ t: x.t, s: x.s, e: x.e, d: x.d, lv: x.lv, rp: x.rp, i: x.i }, { name: x.ch });
+  openProgram({ t: x.t, s: x.s, e: x.e, d: x.d, lv: x.lv, rp: x.rp, pr: x.pr, i: x.i, et: x.et }, { name: x.ch });
 }
 
 // ---------- Kalender ----------

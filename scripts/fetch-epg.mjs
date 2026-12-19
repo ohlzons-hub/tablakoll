@@ -1,6 +1,7 @@
 // Hämtar TV-tablån för de kommande dagarna och skriver data/epg.json.
 // Körs av GitHub Actions (se .github/workflows/deploy.yml) eller lokalt: node scripts/fetch-epg.mjs
 import { writeFile, mkdir, rm } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
 
 const DAYS_BACK = 1;
 const DAYS_AHEAD = 6;
@@ -71,6 +72,61 @@ const list = [...channels.values()]
   .filter((c) => c.programs.length)
   .map((c) => ({ ...c, programs: c.programs.sort((a, b) => a.s - b.s) }));
 
+// ---- Fler detaljer från EPGShare (XMLTV) ----
+// Längre beskrivning, medverkande, regi, typ, avsnittstitel och flaggorna Live/Premiär/tidigare visad.
+const norm = (n) => n.toLowerCase().replace(/&amp;/g, '&').replace(/\bhd\b/g, '').replace(/[^a-z0-9åäö+]/g, '');
+const ALIAS = { id: 'idinvestigationdiscovery', vsportfotboll: 'vsportfootball', tlc: 'tlcsverige', h2: 'history2', horsecountrytv: 'horsecountry', svtbsvt24: ['svtbarn', 'svt24'], nrksupernrk3: 'nrksupernrk3' };
+const unx = (v) => v.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
+const xmlTime = (v) => Date.UTC(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6, 8), +v.slice(8, 10), +v.slice(10, 12)) / 1000 - (v.slice(15, 16) === '-' ? -1 : 1) * (+v.slice(16, 18) * 3600 + +v.slice(18, 20) * 60);
+const extra = new Map(); // normaliserat kanalnamn -> program
+try {
+  const res = await fetch('https://epgshare01.online/epgshare01/epg_ripper_SE1.xml.gz');
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const xml = gunzipSync(Buffer.from(await res.arrayBuffer())).toString('utf8');
+  for (const m of xml.matchAll(/<programme channel="([^"]+)" start="([^"]+)" stop="([^"]+)">([\s\S]*?)<\/programme>/g)) {
+    const raw = m[1].replace(/^\[[^\]]*\]\./, '').replace(/\.se$/, '').replace(/\./g, ' ');
+    let keys = ALIAS[norm(raw)] ?? norm(raw);
+    if (!Array.isArray(keys)) keys = [keys];
+    const body = m[4];
+    const tag = (t) => { const x = body.match(new RegExp(`<${t}[^>]*>([^<]*)</${t}>`)); return x ? unx(x[1]).trim() : undefined; };
+    const all = (t) => [...body.matchAll(new RegExp(`<${t}[^>]*>([^<]*)</${t}>`, 'g'))].map((x) => unx(x[1]).trim());
+    const e = {
+      s: xmlTime(m[2]), t: tag('title') || '', st: tag('sub-title'), d: tag('desc'),
+      ac: all('actor').slice(0, 8), dr: all('director').slice(0, 3), cat: all('category'),
+      ep: (body.match(/<episode-num system="onscreen">([^<]+)</) || [])[1],
+      prev: body.includes('<previously-shown'), prem: body.includes('<premiere'),
+      img: (body.match(/<icon src="([^"]+)"/) || [])[1],
+    };
+    for (const k of keys) (extra.get(k) ?? extra.set(k, []).get(k)).push(e);
+  }
+  console.log(`EPGShare: ${extra.size} kanaler`);
+} catch (err) {
+  console.warn('EPGShare kunde inte hämtas: ' + err.message);
+}
+const simpleTitle = (t) => t.toLowerCase().replace(/^live:\s*/, '').split(/[:\-–]/)[0].replace(/[^a-z0-9åäö]/g, '');
+let matched = 0;
+for (const c of list) {
+  const pool = extra.get(norm(c.name));
+  if (!pool) continue;
+  for (const p of c.programs) {
+    const cand = pool.filter((e) => Math.abs(e.s - p.s) <= 600);
+    const e = cand.find((x) => simpleTitle(x.t) === simpleTitle(p.t)) || (cand.length === 1 ? cand[0] : null);
+    if (!e) continue;
+    matched++;
+    if (e.d && e.d.length > (p.d || '').length + 20) p.ld = e.d;
+    if (e.st && !p.t.toLowerCase().includes(e.st.toLowerCase())) p.et = e.st;
+    if (e.ac.length) p.ac = e.ac;
+    if (e.dr.length) p.dr = e.dr;
+    const ty = e.cat.includes('Movie') ? 'Film' : e.cat.includes('Series') ? 'Serie' : e.cat.includes('Sports event') || e.cat.includes('Sports') ? 'Sport' : null;
+    if (ty) p.ty = ty;
+    if (!p.i && e.img) p.i = e.img.replace(/^http:/, 'https:');
+    p._live = /^live:/i.test(e.t);
+    p._prev = e.prev;
+    p._prem = e.prem;
+  }
+}
+console.log(`Detaljer matchade: ${matched} program`);
+
 // ---- Direkt eller repris? ----
 // Tablån har ingen egen live-flagga, så det avgörs utifrån texten:
 //  * Viaplay skriver matchdatum i beskrivningen, t.ex. "(18/12-26)", Eurosport i titeln, t.ex. "2026-12-06".
@@ -103,10 +159,13 @@ for (const p of allProgs) {
   const earlier = key && firstSeen.has(key) && p.s - firstSeen.get(key) > 3 * 3600;
   if (key && !firstSeen.has(key)) firstSeen.set(key, p.s);
   if (/\brepris\b|\(r\)/i.test(p.t + ' ' + (p.d || ''))) { p.rp = 1; continue; }
+  if (p._live) { p.lv = 1; continue; }
+  if (p._prem && !p._prev) p.pr = 1;
   if (!isSportEvent(p)) {
     const year = +stockholmDate(new Date(p.s * 1000)).slice(0, 4);
     const film = (p.g || []).some((g) => /film/i.test(g));
-    if (earlier) p.rp = 1;
+    if (earlier || p._prev) p.rp = 1;
+    else if (p.pr) continue;
     else if (p.y && p.y < year && !film) p.rp = 1; // produktionsår före i år
     else if (/direktsän|sänds direkt|direkt från|live från|sänds live/i.test(p.d || '')) p.lv = 1;
     else if (LIVE_CH.test(p.ch) && /^(Rapport|Aktuellt|Nyheterna|TV4Nyheterna|Nyhetsmorgon|Morgonstudion|Sportnytt|Kulturnyheterna|Lokala nyheter|Nyheter)\b/i.test(p.t)) p.lv = 1;
@@ -118,12 +177,13 @@ for (const p of allProgs) {
   if (ev != null) {
     if (ev === bd || (ev === bd - 1 && h < 9)) p.lv = 1;
     else if (ev < bd) p.rp = 1;
-  } else if (earlier) p.rp = 1;
+  } else if (earlier || p._prev) p.rp = 1;
+  else if (p.pr) continue;
   else if (/direktsänd|direkt från|live från|sänds live/i.test(p.d || '') || (h >= 11 && LIVE_CH.test(p.ch))) p.lv = 1;
 }
-for (const p of allProgs) delete p.ch;
+for (const p of allProgs) { delete p.ch; delete p._live; delete p._prev; delete p._prem; if (p.lv) delete p.pr; }
 const nLive = allProgs.filter((p) => p.lv).length, nRep = allProgs.filter((p) => p.rp).length;
-console.log(`Direkt: ${nLive}, repriser: ${nRep}`);
+console.log(`Direkt: ${nLive}, repriser: ${nRep}, premiärer: ${allProgs.filter((p) => p.pr).length}`);
 
 // En fil per dag (efter programmets starttid i svensk tid) och ett index.
 await rm('data', { recursive: true, force: true });
