@@ -112,7 +112,7 @@ h2{font-weight:800;font-stretch:110%;font-size:clamp(26px,4vw,40px);line-height:
 .row .c{display:block;font-size:13px;color:var(--acc);font-weight:700}
 
 /* Dialog */
-dialog{border:0;border-radius:18px;padding:0;max-width:min(560px,calc(100vw - 24px));width:100%;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0008}
+dialog{border:0;max-height:calc(100dvh - 24px);overflow:auto;border-radius:18px;padding:0;max-width:min(560px,calc(100vw - 24px));width:100%;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0008}
 dialog::backdrop{background:#0009}
 .dlg-close{position:absolute;right:8px;top:8px;margin:0}
 .dlg-close button{width:44px;height:44px;border-radius:50%;border:0;background:#101018cc;color:#fff;font-size:26px;cursor:pointer;line-height:1}
@@ -124,6 +124,13 @@ dialog::backdrop{background:#0009}
 .tags span{background:var(--card2);border-radius:999px;padding:3px 10px;font-size:13px}
 .dlg-txt .noimg{height:8px}
 
+.cal{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);display:grid;gap:10px}
+.cal label{font-weight:700;font-size:15px}
+.cal select{min-height:44px;font-size:16px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 12px}
+.cal-btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card2);font-weight:700;font-size:15px;text-decoration:none;cursor:pointer}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);flex:1 1 100%}
+.hint{margin:0;font-size:13px;color:var(--mute)}
 .foot{padding:24px 16px 40px;color:var(--mute);font-size:14px}
 .foot p{margin:4px 0}
 

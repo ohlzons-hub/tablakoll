@@ -273,10 +273,65 @@ function openProgram(p, ch) {
       <p class="m">${esc(ch.name)} · ${esc(cap(fmtLong.format(p.s * 1000)))} · ${esc(meta(p))}${live ? ' <span class="badge">Sänds nu</span>' : ''}</p>
       ${p.d ? `<p>${esc(p.d)}</p>` : '<p class="m">Ingen beskrivning finns.</p>'}
       <div class="tags">${(p.g || []).map((g) => `<span>${esc(g)}</span>`).join('')}${p.y ? `<span>${esc(p.y)}</span>` : ''}</div>
+      ${p.e > t ? calBlock() : ''}
     </div>`;
+  if (p.e > t) wireCal(p, ch);
   const img = $('#dlg-body img');
   if (img) img.onerror = () => img.remove();
   $('#dlg').showModal();
+}
+
+// ---------- Kalender ----------
+const REMIND = [[0, 'Ingen påminnelse'], [5, '5 min innan'], [15, '15 min innan'], [30, '30 min innan'], [60, '1 timme innan']];
+const utcStamp = (sec) => new Date(sec * 1000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+const icsText = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+
+function calBlock() {
+  const r = store.get('remind', 15);
+  return `<div class="cal">
+    <label for="remind">Påminnelse</label>
+    <select id="remind">${REMIND.map(([m, l]) => `<option value="${m}"${m === r ? ' selected' : ''}>${l}</option>`).join('')}</select>
+    <div class="cal-btns">
+      <a id="cal-ics" class="btn primary">Lägg till i kalendern</a>
+      <a id="cal-google" class="btn" target="_blank" rel="noopener">Google Kalender</a>
+      <a id="cal-outlook" class="btn" target="_blank" rel="noopener">Outlook</a>
+    </div>
+    <p class="hint">"Lägg till i kalendern" fungerar med iPhone-, Mac- och Outlook-kalendern.</p>
+  </div>`;
+}
+
+function wireCal(p, ch) {
+  const title = `${p.t} (${ch.name})`;
+  const desc = [p.d, `${ch.name}, ${fmtLong.format(p.s * 1000)} kl. ${hm(p.s)}–${hm(p.e)}.`, 'Från Tablåkoll.'].filter(Boolean).join('\n\n');
+  const update = () => {
+    const mins = +$('#remind').value;
+    store.set('remind', mins);
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Tablakoll//SV', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+      'BEGIN:VEVENT',
+      `UID:${ch.id}-${p.s}@tablakoll`,
+      `DTSTAMP:${utcStamp(nowSec())}`,
+      `DTSTART:${utcStamp(p.s)}`,
+      `DTEND:${utcStamp(p.e)}`,
+      `SUMMARY:${icsText(title)}`,
+      `DESCRIPTION:${icsText(desc)}`,
+      `LOCATION:${icsText(ch.name)}`,
+      ...(mins ? ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(title)}`, `TRIGGER:-PT${mins}M`, 'END:VALARM'] : []),
+      'END:VEVENT', 'END:VCALENDAR',
+    ].join('\r\n');
+    const a = $('#cal-ics');
+    a.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics);
+    a.download = (p.t || 'program').replace(/[^\wåäöÅÄÖ -]+/g, '').trim().slice(0, 60) + '.ics';
+    $('#cal-google').href = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({
+      action: 'TEMPLATE', text: title, dates: `${utcStamp(p.s)}/${utcStamp(p.e)}`, details: desc, location: ch.name, ctz: TZ,
+    });
+    $('#cal-outlook').href = 'https://outlook.live.com/calendar/0/deeplink/compose?' + new URLSearchParams({
+      path: '/calendar/action/compose', rru: 'addevent', subject: title, body: desc, location: ch.name,
+      startdt: new Date(p.s * 1000).toISOString(), enddt: new Date(p.e * 1000).toISOString(),
+    });
+  };
+  $('#remind').addEventListener('change', update);
+  update();
 }
 
 // ---------- Händelser ----------
