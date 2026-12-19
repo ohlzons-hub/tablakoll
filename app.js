@@ -48,6 +48,8 @@ const state = {
   favs: new Set(store.get('favs', [])),
   onlyFav: store.get('onlyFav', false),
   allCh: store.get('allCh', false),
+  sort: store.get('sort', 'kanal'),
+  at: null,
   loaded: new Set(),
   genre: null,
   q: '',
@@ -91,8 +93,56 @@ let reg = [];
 const pref = (p, ch) => (reg.push([p, ch]), reg.length - 1);
 
 // ---------- Vyer ----------
-function renderNow() {
+const HOURS = [18, 19, 20, 21, 22, 23];
+function dayLabel(k) {
   const t = nowSec();
+  if (k === dayKey(t)) return 'Idag';
+  if (k === dayKey(t + 86400)) return 'Imorgon';
+  const ts = stockholmTs(k, 12) * 1000;
+  return cap(fmtWeek.format(ts)) + ' ' + fmtDm.format(ts);
+}
+
+function renderNow() {
+  const at = state.at;
+  const t = at ? stockholmTs(at.day, at.h, at.m) : nowSec();
+  const need = [dayKey(t - 86400), dayKey(t), dayKey(t + 4 * 3600)];
+  if (need.some((k) => state.data.days.includes(k) && !state.loaded.has(k))) ensureDays(need);
+  const hhmm = at ? `${String(at.h).padStart(2, '0')}:${String(at.m).padStart(2, '0')}` : '';
+  const days = availableDays();
+  const controls = `<div class="when">
+      <div class="chips light" role="group" aria-label="Klockslag">
+        <button class="chip" data-at="nu" aria-pressed="${!at}">Nu</button>
+        ${HOURS.map((h) => `<button class="chip" data-at="${h}" aria-pressed="${!!at && at.h === h && at.m === 0}">${h}:00</button>`).join('')}
+        <label class="timepick"><span class="sr">Välj eget klockslag</span><input id="attime" type="time" step="300" value="${hhmm}"></label>
+        <label class="sr" for="atday">Dag</label>
+        <select id="atday" class="daypick">${days.map((k) => `<option value="${k}"${(at ? at.day : dayKey(t)) === k ? ' selected' : ''}>${esc(dayLabel(k))}</option>`).join('')}</select>
+      </div>
+      <div class="chips light" role="group" aria-label="Sortering">
+        <span class="lbl">Sortera</span>
+        <button class="chip" data-sort="kanal" aria-pressed="${state.sort !== 'tid'}">Kanal</button>
+        <button class="chip" data-sort="tid" aria-pressed="${state.sort === 'tid'}">Klockslag</button>
+      </div>
+    </div>`;
+  const title = at ? `Klockan ${hhmm}` : 'Just nu';
+  const sub = at ? `${esc(dayLabel(at.day))}, ${esc(fmtLong.format(t * 1000))}` : `${esc(cap(fmtLong.format(Date.now())))} · klockan ${esc(hm(t))}`;
+
+  if (state.sort === 'tid') {
+    // Platt lista över alla kanaler, sorterad efter starttid: det som pågår vid t och tre timmar framåt.
+    const until = t + 3 * 3600, rows = [];
+    for (const ch of channels()) for (const p of ch.programs) {
+      if (p.e > t && p.s < until && progMatchesGenre(p, state.genre)) rows.push([p, ch]);
+    }
+    rows.sort((a, b) => a[0].s - b[0].s || a[1].name.localeCompare(b[1].name, 'sv'));
+    const real = nowSec();
+    return `<h2>${title}</h2><p class="sub">${sub}. Sorterat efter klockslag, tre timmar framåt.</p>${controls}
+      ${rows.length ? `<section class="hits">${rows.map(([p, ch]) => {
+        const live = p.s <= real && p.e > real, running = p.s <= t;
+        return `<button class="row${live ? ' live' : ''}" data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time>
+          <span><span class="c">${esc(ch.name)}${running && at ? ' · pågår' : ''}</span><span class="t">${esc(p.t)}${live ? '<span class="badge">Nu</span>' : ''}</span></span>
+          <span class="g">${esc((p.g || [])[0] || '')}</span></button>`;
+      }).join('')}</section>` : emptyMsg()}`;
+  }
+
   const cards = channels().map((ch) => {
     const { cur, i } = findCurrent(ch, t);
     const from = i < 0 ? ch.programs.length : cur ? i + 1 : i;
@@ -102,13 +152,13 @@ function renderNow() {
     return `<article class="ch">
       <div class="ch-head"><a class="ch-name" href="#tabla-${esc(ch.id)}">${esc(ch.name)}</a>${starBtn(ch)}</div>
       ${cur ? `<button class="cur" data-p="${pref(cur, ch)}"><span class="t">${esc(cur.t)}</span>
-        <span class="m">${esc(hm(cur.s))}–${esc(hm(cur.e))} · ${Math.max(1, Math.round((cur.e - t) / 60))} min kvar</span>
+        <span class="m">${esc(hm(cur.s))}–${esc(hm(cur.e))} · ${Math.max(1, Math.round((cur.e - t) / 60))} min kvar${at ? ' då' : ''}</span>
         <div class="prog" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Hur långt programmet har kommit"><i style="width:${pct.toFixed(1)}%"></i></div></button>`
-        : `<p class="empty">Inget program just nu</p>`}
+        : `<p class="empty">Inget program ${at ? 'då' : 'just nu'}</p>`}
       ${upcoming.length ? `<ul class="next">${upcoming.map((p) => `<li><button data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time><span>${esc(p.t)}</span></button></li>`).join('')}</ul>` : ''}
     </article>`;
   }).join('');
-  return `<h2>Just nu</h2><p class="sub">${esc(cap(fmtLong.format(Date.now())))} · klockan ${esc(hm(t))}</p>
+  return `<h2>${title}</h2><p class="sub">${sub}</p>${controls}
     <div class="grid">${cards || emptyMsg()}</div>`;
 }
 
@@ -251,10 +301,29 @@ document.addEventListener('click', (e) => {
     store.set('onlyFav', state.onlyFav); store.set('allCh', state.allCh);
     return render();
   }
+  const atb = e.target.closest('[data-at]');
+  if (atb) {
+    const v = atb.dataset.at;
+    state.at = v === 'nu' ? null : { day: state.at?.day || dayKey(nowSec()), h: +v, m: 0 };
+    return render();
+  }
+  const so = e.target.closest('[data-sort]');
+  if (so) { state.sort = so.dataset.sort; store.set('sort', state.sort); return render({ keepScroll: true }); }
   const g = e.target.closest('[data-genre]');
   if (g) { state.genre = state.genre === g.dataset.genre ? null : g.dataset.genre; return render(); }
 });
-document.addEventListener('change', (e) => { if (e.target.id === 'chsel') setChannel(e.target.value); });
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'chsel') setChannel(e.target.value);
+  if (e.target.id === 'attime' && e.target.value) {
+    const [h, m] = e.target.value.split(':').map(Number);
+    state.at = { day: state.at?.day || dayKey(nowSec()), h, m };
+    render();
+  }
+  if (e.target.id === 'atday') {
+    state.at = { day: e.target.value, h: state.at?.h ?? 20, m: state.at?.m ?? 0 };
+    render();
+  }
+});
 $('#dlg').addEventListener('click', (e) => { if (e.target === $('#dlg')) $('#dlg').close(); });
 
 function setChannel(id) {
@@ -339,7 +408,7 @@ async function load(first) {
 }
 
 load(true);
-setInterval(() => { if (!document.hidden && !$('#dlg').open && !state.q) render({ keepScroll: true }); }, 30000);
+setInterval(() => { if (!document.hidden && !$('#dlg').open && !state.q && !(document.activeElement?.id || '').startsWith('at')) render({ keepScroll: true }); }, 30000);
 setInterval(() => load(false), 30 * 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render({ keepScroll: true }); });
 
