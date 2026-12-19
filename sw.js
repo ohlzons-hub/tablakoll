@@ -1,6 +1,6 @@
 // Enkel offline-cache: appskalet från cache, tablån från nätet i första hand.
 const CACHE = 'tablakoll-v7';
-const SHELL = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
+const SHELL = ['./', 'index.html', 'app.js?v=7', 'style.css?v=7', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
