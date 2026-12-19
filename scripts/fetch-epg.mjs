@@ -41,7 +41,8 @@ for (let i = -DAYS_BACK; i <= DAYS_AHEAD; i++) {
       for (const p of ch.programs ?? []) {
         for (const k of Object.keys(p)) KEYS.add(k);
         for (const t of p.tags ?? []) TAGS.set(JSON.stringify(t), (TAGS.get(JSON.stringify(t)) || 0) + 1);
-        if (/live|direkt|repris/i.test(p.title + ' ' + (p.shortDescription || '')) && SAMPLES.length < 15) SAMPLES.push(JSON.stringify({ ...p, splashImageUri: undefined }).slice(0, 400));
+        if ((p.genres || []).some((g) => /sport|fotboll|hockey/i.test(g)) && SAMPLES.length < 400 && Math.random() < 0.12) SAMPLES.push([cleanName(ch.name), p.eventStart.slice(5,16), p.title, (p.genres||[]).join('/'), (p.shortDescription || '').slice(0, 110)].join(' ¦ '));
+        { const hay = p.title + ' ' + (p.shortDescription || ''); for (const w of ['live', 'direkt', 'repris', '(r)', 'höjdpunkter', 'highlights', 'sammandrag']) if (hay.toLowerCase().includes(w)) TAGS.set(w, (TAGS.get(w) || 0) + 1); }
         if (!p.eventStart || !p.eventEnd || seen.has(p.id)) continue;
         seen.add(p.id);
         const prog = {
