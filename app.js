@@ -249,7 +249,7 @@ function renderClock() {
       </div>
       <div class="selrow">
         <label>Visa<select id="clkmode">${opt('from', 'Startar från kl.', clk.mode)}${opt('at', 'Pågår kl.', clk.mode)}</select></label>
-        <label>Tid<input id="attime" type="time" step="300" value="${hhmm}"></label>
+        <label>Tid<span class="timewrap"><input id="attime" type="time" step="300" value="${hhmm}"><button type="button" class="mini" data-at="nu"${state.at ? '' : ' disabled'}>Rensa</button></span></label>
         <label>Dag<select id="atday">${availableDays().map((k) => opt(k, dayLabel(k), at.day)).join('')}</select></label>
         <label>Kanal<select id="clkch">${opt('', 'Mina valda kanaler', clk.ch)}${opt('*', 'Alla kanaler', clk.ch)}${fav.length ? opt('fav', 'Mina favoriter', clk.ch) : ''}${all.map((c) => opt(c.id, c.name, clk.ch)).join('')}</select></label>
         <label>Programtyp<select id="clktyp">${CLOCK_TYPES.map(([v, l]) => opt(v, l, clk.typ)).join('')}</select></label>
@@ -649,6 +649,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   if (e.target.id === 'genresel') { state.genre = e.target.value || null; render(); return; }
   if (e.target.id === 'chsel') setChannel(e.target.value);
+  if (e.target.id === 'attime' && !e.target.value) { state.at = null; render(); }
   if (e.target.id === 'attime' && e.target.value) {
     const [h, m] = e.target.value.split(':').map(Number);
     state.at = { day: state.at?.day || dayKey(nowSec()), h, m };
