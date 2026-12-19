@@ -1,8 +1,12 @@
 const res = await fetch('https://www.tvmatchen.nu/fotboll/premier-league/', { headers: { 'User-Agent': 'Mozilla/5.0 (Tablakoll)' } });
 const html = await res.text();
-console.log('STATUS', res.status, html.length);
-const i = html.indexOf('Brentford') > 0 ? html.indexOf('Brentford') : html.indexOf('/match/');
-const chunk = html.slice(Math.max(0, i - 3000), i + 5000).replace(/\s+/g, ' ');
-for (let k = 0; k < chunk.length; k += 900) console.log('HTML ' + chunk.slice(k, k + 900));
-const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1].slice(0, 300).replace(/\s+/g, ' ')).filter(Boolean);
-for (const s of scripts.slice(0, 15)) console.log('SCRIPT ' + s);
+let flight = '';
+for (const m of html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)) flight += JSON.parse(m[1]);
+console.log('FLIGHT', flight.length);
+let i = flight.indexOf('Brentford FC');
+const keys = new Set();
+for (const m of flight.matchAll(/"([a-zA-Z_]{3,30})":/g)) keys.add(m[1]);
+console.log('KEYS ' + [...keys].slice(0, 300).join(','));
+const at = flight.indexOf('"homeTeam"') > 0 ? flight.indexOf('"homeTeam"') : i;
+const chunk = flight.slice(Math.max(0, at - 1500), at + 3500);
+for (let k = 0; k < chunk.length; k += 900) console.log('FL ' + chunk.slice(k, k + 900));
