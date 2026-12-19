@@ -4,7 +4,7 @@
 const TZ = 'Europe/Stockholm';
 const DATA = 'data/';
 // Kanaler som visas när man väljer "Populära" (Allentes id).
-const POPULAR = ['20001','20002','20003','20004','20005','20064','20007','20008','20009','20060','20011','20012','20010','20013','20114','20023','20017','20022'];
+const POPULAR = ['stream-disney','20001','20002','20003','20004','20005','20064','20007','20008','20009','20060','20011','20012','20010','20013','20114','20023','20017','20022'];
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -83,6 +83,7 @@ const visibleCount = () => { const v = visibleSet(); return v ? (state.data?.cha
 // ---------- Kanalväljare ----------
 const CH_GROUPS = [
   ['Svenska huvudkanaler', (c) => POPULAR.includes(c.id)],
+  ['Streaming (matcher)', (c) => c.id.startsWith('stream-')],
   ['Sport', (c) => /sport|eurosport|atg|hockey|fotboll|tennis|motor|golf|horse/i.test(c.name)],
   ['Film och serier', (c) => /film|series|classics|crime|skyshowtime|hits|stars|sf-kanalen/i.test(c.name)],
   ['Nyheter', (c) => /news|cnn|cnbc|bloomberg|jazeera|^dw|cgtn|svt24|freedom/i.test(c.name)],

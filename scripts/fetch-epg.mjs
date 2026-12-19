@@ -131,6 +131,20 @@ console.log(`Detaljer matchade: ${matched} program`);
 // 1) beskrivningen: "... där Atalanta ställs mot Genoa i ..."  2) avsnittstitel "A - B"  3) spelschemat från TVmatchen.
 let fixtures = [];
 try { fixtures = JSON.parse(await readFile('data/matches.json', 'utf8')).matches || []; } catch {}
+
+// Streamingtjänster utan vanlig tablå (t.ex. Disney+ med La Liga) blir egna kanaler byggda av spelschemat.
+const STREAM_CH = [
+  ['stream-disney', 'Disney+', /disney/i],
+  ['stream-prime', 'Prime Video', /prime video/i],
+  ['stream-max', 'HBO Max', /^(hbo )?max\b/i],
+];
+for (const [id, name, re] of STREAM_CH) {
+  const progs = fixtures.filter((f) => f.ch.some((c) => re.test(c.n))).map((f) => ({
+    t: f.lg, mt: `${f.h} – ${f.a}`, s: f.t, e: f.t + (/hockey/i.test(f.sp) ? 9000 : 7200),
+    d: `${f.lg}: ${f.h} möter ${f.a}${f.v ? ' på ' + f.v : ''}. Sluttiden är beräknad.`, g: ['Sport', f.sp], lv: 1,
+  }));
+  if (progs.length) { list.push({ id, name, programs: progs.sort((a, b) => a.s - b.s) }); console.log(`${name}: ${progs.length} matcher`); }
+}
 let teams = 0;
 for (const c of list) {
   const ck = norm(c.name);
