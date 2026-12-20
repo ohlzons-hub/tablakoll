@@ -276,7 +276,7 @@ function availableDays() {
 }
 
 function renderTabla() {
-  const all = channels();
+  const all = [...channels()].sort((a, b) => abc(a.name, b.name));
   if (!all.length) return emptyMsg();
   let ch = all.find((c) => c.id === state.channel) || all[0];
   state.channel = ch.id;
