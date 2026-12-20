@@ -377,8 +377,21 @@ function render({ keepScroll = false } = {}) {
   $('#view').innerHTML = html;
   renderFilters();
   updateSavedTab();
+  fitHeader();
   if (keepScroll) scrollTo(0, y);
 }
+
+// På smala skärmar scrollar loggan, sökfältet och filtren bort och bara flikarna ligger kvar.
+// Den valda fliken rullas fram om flikraden ändå är för bred.
+function fitHeader() {
+  const top = $('.top'), tabs = $('.tabs');
+  const small = matchMedia('(max-width:560px)').matches;
+  top.style.setProperty('--top-hide', small ? `${-(tabs.offsetTop - parseFloat(getComputedStyle(top).paddingTop))}px` : '0px');
+  const cur = tabs.querySelector('[aria-current]');
+  if (cur && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = cur.offsetLeft - (tabs.clientWidth - cur.offsetWidth) / 2;
+}
+addEventListener('resize', fitHeader);
+document.fonts?.ready.then(fitHeader);
 
 // Öppnar en ruta mitt på skärmen där man är, med innehållet scrollat till början.
 function showDlg(sel = '#dlg') {
