@@ -27,15 +27,39 @@ function stockholmTs(key, h, m = 0) {
   return (guess - (Date.parse(local) - Date.parse(utc))) / 1000;
 }
 
+// Tablån har ingen genre som heter "Film" eller "Serie", bara t.ex. "Drama", "Thriller" och "Komedi".
+// Film eller serie avgörs därför av typen från EPGShare (ty), avsnittsnummer och längd.
+const FICTION = /drama|komedi|sitcom|thriller|deckare|kriminal|mord|mysterium|action|äventyr|fantasy|skräck|sci-?fi|science fiction|romanti|western|krig|fiktion/i;
+const FAMILY = /animation|familj|biografi|biopic/i;
+const NOT_FICTION = /dokument|nyhet|sport|konsert|reality|talk|lekprogram/i;
+const FILM_MIN = 75 * 60, FILM_MAX = 5 * 3600;
+const genreText = (p) => (p.g || []).join(' ');
+function isFilm(p) {
+  const g = genreText(p);
+  if (p.sn || p.ep || /konsert/i.test(g)) return false;
+  if (p.ty) return p.ty === 'Film';
+  if (/\b(lång|spel)?film\b/i.test(g)) return true;
+  const len = p.e - p.s;
+  return len >= FILM_MIN && len <= FILM_MAX && (FICTION.test(g) || FAMILY.test(g)) && !NOT_FICTION.test(g);
+}
+function isSeries(p) {
+  const g = genreText(p);
+  if (isFilm(p) || NOT_FICTION.test(g)) return false;
+  return FICTION.test(g) || /\bserie/i.test(g) || (!g && p.ty === 'Serie');
+}
 const GENRES = [
-  { id: 'live', label: '● Direktsänd sport', test: (p) => p.lv === 1 },
-  { id: 'film', label: 'Film', keys: ['film'] },
-  { id: 'sport', label: 'Sport', keys: ['sport', 'fotboll', 'hockey', 'ishockey', 'golf', 'tennis', 'motor', 'handboll', 'skid'] },
-  { id: 'serier', label: 'Serier', keys: ['serie', 'drama', 'komedi', 'thriller', 'deckare', 'kriminal'] },
+  { id: 'live', label: '● Direktsänd sport', test: (p) => p.lv === 1 && (p.ty === 'Sport' || hasKey(p, SPORT)) },
+  { id: 'film', label: 'Film', test: isFilm },
+  { id: 'sport', label: 'Sport', test: (p) => p.ty === 'Sport' || hasKey(p, SPORT) },
+  { id: 'serier', label: 'Serier', test: isSeries },
   { id: 'nyheter', label: 'Nyheter', keys: ['nyhet', 'aktualitet'] },
-  { id: 'dok', label: 'Dokumentär', keys: ['dokument', 'fakta', 'natur', 'historia'] },
-  { id: 'barn', label: 'Barn', keys: ['barn', 'animerat', 'tecknat'] },
+  { id: 'dok', label: 'Dokumentär', keys: ['dokument', 'fakta', 'natur', 'historia', 'djur', 'upptäckt'] },
+  { id: 'barn', label: 'Barn', keys: ['barn', 'tecknat'] },
+  { id: 'nojen', label: 'Underhållning', keys: ['underhållning', 'lekprogram', 'frågesport', 'humor', 'musik', 'talk', 'reality', 'docusåpa', 'show'] },
 ];
+const SPORT = ['sport', 'fotboll', 'hockey', 'golf', 'tennis', 'motor', 'handboll', 'skid', 'basket', 'bandy', 'cykl', 'snooker', 'alpint', 'backhopp'];
+// Titeln används bara när genre saknas, annars hamnar t.ex. fotbollens "Serie A" under fel kategori.
+const hasKey = (p, keys) => { const hay = (genreText(p) || p.t || '').toLowerCase(); return keys.some((k) => hay.includes(k)); };
 
 // ---------- Lagring ----------
 const store = {
@@ -62,14 +86,14 @@ const state = {
 const progMatchesGenre = (p, g) => {
   if (!g) return true;
   const def = GENRES.find((x) => x.id === g);
-  if (def.test) return def.test(p);
-  const hay = ((p.g || []).join(' ') + ' ' + (p.t || '')).toLowerCase();
-  return def.keys.some((k) => hay.includes(k));
+  return def.test ? def.test(p) : hasKey(p, def.keys);
 };
-const channels = () => {
+const genreName = () => GENRES.find((x) => x.id === state.genre)?.label.replace('● ', '');
+// Direktsänd sport letar i alla kanaler, övriga kategorier i de valda.
+const channels = ({ mine = false } = {}) => {
   let list = state.data?.channels || [];
   if (state.onlyFav) return list.filter((c) => state.favs.has(c.id));
-  if (state.genre === 'live') return list;
+  if (state.genre === 'live' && !mine) return list;
   const vis = visibleSet();
   return vis ? list.filter((c) => vis.has(c.id)) : list;
 };
@@ -179,6 +203,19 @@ function dayLabel(k) {
   return cap(fmtWeek.format(ts)) + ' ' + fmtDm.format(ts);
 }
 
+// Kort för alla kanaler i listan. Med en kategori vald kommer kanaler med träffar först och
+// de utan träffar efter, så att hela den valda kanallistan alltid syns.
+function genreCards(list, card, when) {
+  const hits = [], empty = [];
+  for (const ch of list) {
+    const html = card(ch);
+    if (html) hits.push(html);
+    else if (state.genre && state.genre !== 'live') empty.push(`<article class="ch none"><div class="ch-head"><a class="ch-name" href="#tabla-${esc(ch.id)}">${esc(ch.name)}</a>${starBtn(ch)}</div>
+      <p class="empty">Inget i kategorin ${esc(genreName())} ${when}</p></article>`);
+  }
+  return hits.concat(empty).join('');
+}
+
 function renderNow() {
   const at = null;
   const t = nowSec();
@@ -186,48 +223,34 @@ function renderNow() {
   const title = 'Just nu';
   const sub = `${esc(cap(fmtLong.format(Date.now())))} · klockan ${esc(hm(t))}`;
 
-  const cards = channels().map((ch) => {
-    const { cur, i } = findCurrent(ch, t);
+  const cards = genreCards(channels(), (ch) => {
+    let { cur, i } = findCurrent(ch, t);
     const from = i < 0 ? ch.programs.length : cur ? i + 1 : i;
-    const upcoming = ch.programs.slice(from, from + 3);
-    if (state.genre && !(cur && progMatchesGenre(cur, state.genre)) && !upcoming.some((p) => progMatchesGenre(p, state.genre))) return '';
+    let upcoming = ch.programs.slice(from);
+    if (state.genre) {
+      // Med en kategori vald visas bara det som passar, ett dygn framåt.
+      if (cur && !progMatchesGenre(cur, state.genre)) cur = null;
+      upcoming = upcoming.filter((p) => p.s < t + 86400 && progMatchesGenre(p, state.genre));
+      if (!cur && !upcoming.length) return '';
+    }
+    upcoming = upcoming.slice(0, 3);
     const pct = cur ? Math.min(100, Math.max(0, ((t - cur.s) / (cur.e - cur.s)) * 100)) : 0;
     return `<article class="ch">
       <div class="ch-head"><a class="ch-name" href="#tabla-${esc(ch.id)}">${esc(ch.name)}</a>${starBtn(ch)}</div>
       ${cur ? `<button class="cur" data-p="${pref(cur, ch)}"><span class="t">${esc(ttl(cur))}${flag(cur)}</span>
         <span class="m">${esc(hm(cur.s))}–${esc(hm(cur.e))} · ${Math.max(1, Math.round((cur.e - t) / 60))} min kvar${at ? ' då' : ''}</span>
         <div class="prog" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Hur långt programmet har kommit"><i style="width:${pct.toFixed(1)}%"></i></div></button>`
-        : `<p class="empty">Inget program ${at ? 'då' : 'just nu'}</p>`}
+        : `<p class="empty">${state.genre ? 'Inget i kategorin just nu, men senare:' : `Inget program ${at ? 'då' : 'just nu'}`}</p>`}
       ${upcoming.length ? `<ul class="next">${upcoming.map((p) => `<li><button data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time><span>${esc(ttl(p))}${flag(p)}</span></button></li>`).join('')}</ul>` : ''}
     </article>`;
-  }).join('');
+  }, 'det närmaste dygnet');
   return `<h2>${title}</h2><p class="sub">${sub}</p>${controls}
     <div class="grid">${cards || emptyMsg()}</div>`;
 }
 
 // ---------- Klockslag ----------
 // Alla kanaler i en lista, sorterad efter starttid: det som startar från eller pågår vid ett valt klockslag.
-const CLOCK_TYPES = [
-  ['', 'Alla programtyper'],
-  ['sport', 'Sport (alla)'],
-  ['live', 'Sport · direktsänd'],
-  ['film', 'Filmer'],
-  ['serie', 'Serier'],
-  ['nyheter', 'Nyheter'],
-  ['dok', 'Dokumentär och fakta'],
-  ['barn', 'Barn'],
-  ['nojen', 'Underhållning'],
-];
-function matchType(p, typ) {
-  if (!typ) return true;
-  const g = ((p.g || []).join(' ') + ' ' + (p.ty || '')).toLowerCase();
-  if (typ === 'live') return p.lv === 1 && progMatchesGenre(p, 'sport');
-  if (typ === 'film') return p.ty === 'Film' || /\bfilm\b|spelfilm|långfilm/.test(g);
-  if (typ === 'serie') return p.ty === 'Serie' || /serie|drama|komedi|deckare|kriminal/.test(g);
-  if (typ === 'nojen') return /underhållning|frågesport|humor|musik|talkshow|reality|show/.test(g);
-  return progMatchesGenre(p, typ);
-}
-const clk = { mode: store.get('clkMode', 'from'), ch: '', typ: '' };
+const clk = { mode: store.get('clkMode', 'from'), ch: '' };
 function renderClock() {
   const now = nowSec();
   const at = state.at || { day: dayKey(now), h: +hm(now).slice(0, 2), m: +hm(now).slice(3, 5), isNow: true };
@@ -237,11 +260,11 @@ function renderClock() {
   const hhmm = `${String(at.h).padStart(2, '0')}:${String(at.m).padStart(2, '0')}`;
   const all = state.data.channels;
   const fav = all.filter((c) => state.favs.has(c.id));
-  const chans = clk.ch === '*' ? all : clk.ch === 'fav' ? fav : clk.ch ? all.filter((c) => c.id === clk.ch) : channels();
+  const chans = clk.ch === '*' ? all : clk.ch === 'fav' ? fav : clk.ch ? all.filter((c) => c.id === clk.ch) : channels({ mine: true });
   const rows = [];
   for (const ch of chans) for (const p of ch.programs) {
     const hit = clk.mode === 'at' ? p.s <= t && p.e > t : p.s >= t && p.s < t + 6 * 3600;
-    if (hit && matchType(p, clk.typ)) rows.push([p, ch]);
+    if (hit && progMatchesGenre(p, state.genre)) rows.push([p, ch]);
   }
   rows.sort((a, b) => a[0].s - b[0].s || a[1].name.localeCompare(b[1].name, 'sv'));
   const shown = rows.slice(0, 250);
@@ -256,7 +279,7 @@ function renderClock() {
         <label>Tid<span class="timewrap"><input id="attime" type="time" step="300" value="${state.at ? hhmm : ''}" aria-label="Välj tid (tomt = nu)"><button type="button" class="mini" data-at="nu">Rensa</button></span></label>
         <label>Dag<select id="atday">${availableDays().map((k) => opt(k, dayLabel(k), at.day)).join('')}</select></label>
         <label>Kanal<select id="clkch">${opt('', 'Mina valda kanaler', clk.ch)}${opt('*', 'Alla kanaler', clk.ch)}${fav.length ? opt('fav', 'Mina favoriter', clk.ch) : ''}${[...all].sort((a, b) => abc(a.name, b.name)).map((c) => opt(c.id, c.name, clk.ch)).join('')}</select></label>
-        <label>Programtyp<select id="clktyp">${CLOCK_TYPES.slice(0, 1).concat(CLOCK_TYPES.slice(1).sort((a, b) => abc(a[1], b[1]))).map(([v, l]) => opt(v, l, clk.typ)).join('')}</select></label>
+        <label>Programtyp<select id="clktyp">${opt('', 'Alla programtyper', state.genre || '')}${genreOptions()}</select></label>
       </div>
     </div>`;
   const sub = `${esc(dayLabel(at.day))}, ${esc(fmtLong.format(t * 1000))}. ${clk.mode === 'at' ? 'Det som pågår då.' : 'Det som börjar då och sex timmar framåt.'}`;
@@ -307,7 +330,7 @@ function renderTabla() {
         <select id="chsel" class="chsel">${all.map((c) => `<option value="${esc(c.id)}"${c.id === ch.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
         <section class="sched">
           <div class="sched-head"><h3>${esc(ch.name)}</h3>${starBtn(ch)}</div>
-          ${rows || '<p class="status">Ingen tablå för den här dagen.</p>'}
+          ${rows || `<p class="status">${state.genre ? `Inget i kategorin ${esc(genreName())} på ${esc(ch.name)} den här dagen.` : 'Ingen tablå för den här dagen.'}</p>`}
         </section>
       </div>
     </div>`;
@@ -316,12 +339,12 @@ function renderTabla() {
 function renderTonight() {
   const today = dayKey(nowSec());
   const from = stockholmTs(today, 19, 30), to = stockholmTs(today, 23, 30);
-  const cards = channels().map((ch) => {
+  const cards = genreCards(channels(), (ch) => {
     const progs = ch.programs.filter((p) => p.e > from && p.s < to && progMatchesGenre(p, state.genre));
     if (!progs.length) return '';
     return `<article class="ch"><div class="ch-head"><a class="ch-name" href="#tabla-${esc(ch.id)}">${esc(ch.name)}</a>${starBtn(ch)}</div>
       <ul class="next">${progs.map((p) => `<li><button data-p="${pref(p, ch)}"><time>${esc(hm(p.s))}</time><span>${esc(ttl(p))}${flag(p)}</span></button></li>`).join('')}</ul></article>`;
-  }).join('');
+  }, 'i kväll');
   return `<h2>I kväll</h2><p class="sub">Det som går mellan 19.30 och 23.30, ${esc(fmtLong.format(Date.now()))}.</p>
     <div class="tonight">${cards || emptyMsg()}</div>`;
 }
@@ -350,13 +373,15 @@ function renderSearch() {
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const emptyMsg = () => `<p class="status">${state.onlyFav && !state.favs.size ? 'Du har inga favoriter än. Tryck på stjärnan vid en kanal.' : 'Inget matchar filtret just nu.'}</p>`;
 
+const genreOptions = () => [...GENRES].map((g) => [g.id, g.label.replace('● ', '')]).sort((a, b) => abc(a[1], b[1]))
+  .map(([id, l]) => `<option value="${id}"${state.genre === id ? ' selected' : ''}>${l}</option>`).join('');
 function renderFilters() {
   $('#filters').innerHTML =
     `<button class="chip" data-filter="pick" aria-haspopup="dialog">Kanaler · ${visibleCount()}</button>` +
     `<button class="chip" data-filter="fav" aria-pressed="${state.onlyFav}">★ Favoriter</button>` +
     `<label class="sr" for="genresel">Kategori</label><select id="genresel" class="genresel${state.genre ? ' on' : ''}">` +
     `<option value="">Kategori</option>` +
-    [...GENRES].sort((a, b) => abc(a.label.replace('● ', ''), b.label.replace('● ', ''))).map((g) => `<option value="${g.id}"${state.genre === g.id ? ' selected' : ''}>${g.label.replace('● ', '')}</option>`).join('') +
+    genreOptions() +
     `</select>`;
 }
 
@@ -668,7 +693,7 @@ document.addEventListener('change', (e) => {
   }
   if (e.target.id === 'clkmode') { clk.mode = e.target.value; store.set('clkMode', clk.mode); render(); }
   if (e.target.id === 'clkch') { clk.ch = e.target.value; render(); }
-  if (e.target.id === 'clktyp') { clk.typ = e.target.value; render(); }
+  if (e.target.id === 'clktyp') { state.genre = e.target.value || null; render(); }
   if (e.target.id === 'atday') {
     state.at = { day: e.target.value, h: state.at?.h ?? 20, m: state.at?.m ?? 0 };
     render();
