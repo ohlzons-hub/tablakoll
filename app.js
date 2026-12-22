@@ -33,7 +33,8 @@ const FICTION = /drama|komedi|sitcom|thriller|deckare|kriminal|mord|mysterium|ac
 const FAMILY = /animation|familj|biografi|biopic/i;
 const NOT_FICTION = /dokument|nyhet|sport|konsert|reality|talk|lekprogram/i;
 const FILM_MIN = 75 * 60, FILM_MAX = 5 * 3600;
-const genreText = (p) => (p.g || []).join(' ');
+// "Underhållning komedi" är humorprogram som Bäst i test, inte fiktion.
+const genreText = (p) => (p.g || []).join(' ').replace(/underhållning komedi/gi, 'Underhållning');
 function isFilm(p) {
   const g = genreText(p);
   if (p.sn || p.ep || /konsert/i.test(g)) return false;
@@ -402,8 +403,21 @@ function render({ keepScroll = false } = {}) {
   $('#view').innerHTML = html;
   renderFilters();
   updateSavedTab();
+  fitHeader();
   if (keepScroll) scrollTo(0, y);
 }
+
+// På smala skärmar scrollar loggan, sökfältet och filtren bort och bara flikarna ligger kvar.
+// Den valda fliken rullas fram om flikraden ändå är för bred.
+function fitHeader() {
+  const top = $('.top'), tabs = $('.tabs');
+  const small = matchMedia('(max-width:560px)').matches;
+  top.style.setProperty('--top-hide', small ? `${-(tabs.offsetTop - parseFloat(getComputedStyle(top).paddingTop))}px` : '0px');
+  const cur = tabs.querySelector('[aria-current]');
+  if (cur && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = cur.offsetLeft - (tabs.clientWidth - cur.offsetWidth) / 2;
+}
+addEventListener('resize', fitHeader);
+document.fonts?.ready.then(fitHeader);
 
 // Öppnar en ruta mitt på skärmen där man är, med innehållet scrollat till början.
 function showDlg(sel = '#dlg') {
