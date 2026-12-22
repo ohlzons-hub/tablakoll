@@ -66,6 +66,7 @@ h2{font-weight:800;font-stretch:110%;font-size:clamp(26px,4vw,40px);line-height:
 .next li button{all:unset;cursor:pointer;display:flex;gap:10px;padding:5px 0;width:100%}
 .next time{color:var(--mute);font-variant-numeric:tabular-nums;flex:none;width:3.2em}
 .next span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch.none{opacity:.7}
 .empty{color:var(--mute);font-size:14px}
 
 /* Klockslag och sortering */
@@ -192,6 +193,7 @@ html:has(dialog[open]){overflow:hidden}
 .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
 .tags span{background:var(--card2);border-radius:999px;padding:3px 10px;font-size:13px}
 .dlg-txt .noimg{height:8px}
+.noimg + .dlg-txt h3{padding-right:44px}
 
 .cal{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);display:grid;gap:10px}
 .cal label{font-weight:700;font-size:15px}
@@ -212,5 +214,21 @@ html:has(dialog[open]){overflow:hidden}
   .row{grid-template-columns:3.6em minmax(0,1fr)}
   .row .g{display:none}
   html{scroll-padding-top:200px}
+}
+/* Små mobiler (iPhone SE, mini m.fl.): alla flikar får plats och bara flikraden ligger kvar överst när man scrollar. */
+@media (max-width:560px){
+  .top{padding:8px 12px 8px;padding-top:max(8px,env(safe-area-inset-top));display:flex;flex-direction:column;top:var(--top-hide,0px)}
+  .bar{display:contents}
+  .logo{order:1;font-size:20px;gap:8px}
+  .logo svg{width:26px;height:26px}
+  .tools{order:2;margin-top:8px;gap:8px}
+  .tabs{order:3;margin-top:8px;gap:0;padding:3px 2px}
+  .tabs a{flex:1 0 auto;justify-content:center;padding:0 clamp(4px,1.4vw,10px);font-size:clamp(12px,3.6vw,15px);min-height:38px}
+  .search{flex-basis:100%;min-height:40px}
+  .search input{min-height:40px}
+  .chip{min-height:36px;padding:0 12px}
+  main{padding:12px}
+  .foot{padding-inline:12px}
+  html{scroll-padding-top:64px}
 }
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
